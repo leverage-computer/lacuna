@@ -21,7 +21,12 @@ from typing import Any
 import numpy as np
 import onnxruntime as ort
 
-from lacuna.fast_bpe import file_fingerprint16, load_fast_tokenizer, prune_cache_dir, runtime_cache_dir
+from lacuna.fast_bpe import (
+    load_fast_tokenizer,
+    model_cache_fingerprint16,
+    prune_cache_dir,
+    runtime_cache_dir,
+)
 from lacuna.redactor import LacunaDecision, apply_policy, merge_overlapping_spans
 from lacuna.taxonomy import ActionMode, BIO_LABELS, DetectedSpan, PolicyConfig, RUBRIC_FLAGS
 
@@ -77,19 +82,19 @@ def _default_intra_threads() -> int:
             pass
     return min(6, os.cpu_count() or 4)
 
-# Default Hugging Face Hub repository & pinned v14 revision for zero-config auto-download.
+# Default Hugging Face Hub repository & pinned v15 revision for zero-config auto-download.
 # Overridable via LACUNA_HF_REPO / LACUNA_HF_REVISION env vars.
 DEFAULT_HF_REPO = os.environ.get("LACUNA_HF_REPO", "leverage-computer/lacuna")
-DEFAULT_HF_REVISION = os.environ.get("LACUNA_HF_REVISION", "06f05e76cd805e31ee0a99453dd51bf47ad55ebe")
+DEFAULT_HF_REVISION = os.environ.get("LACUNA_HF_REVISION", "402228a606a39aeab5598610a8deabccfee9e5e4")
 
 
 def default_cache_dir() -> Path:
     base = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
-    return base / "lacuna" / "v14_onnx"
+    return base / "lacuna" / "v15_onnx"
 
 
 def default_onnx_bundle_dir() -> Path:
-    return Path(__file__).resolve().parents[2] / "checkpoints" / "v14_onnx"
+    return Path(__file__).resolve().parents[2] / "checkpoints" / "v15_onnx"
 
 
 def _sha256_path(path: Path) -> str:
@@ -569,7 +574,7 @@ class OnnxCRFEngine:
             try:
                 cache_dir = runtime_cache_dir()
                 if cache_dir is not None and self.onnx_path.suffix == ".onnx":
-                    fp = file_fingerprint16(self.onnx_path)
+                    fp = model_cache_fingerprint16(self.onnx_path)
                     arch = platform.machine().lower() or "cpu"
                     ort_ver = getattr(ort, "__version__", "unknown").replace("/", "_")
                     ort_cache = cache_dir / f"model_{fp}_{arch}_ort{ort_ver}.ort"

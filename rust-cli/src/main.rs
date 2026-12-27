@@ -2,7 +2,8 @@ mod fast_bpe;
 
 use clap::Parser;
 use fast_bpe::{
-    file_fingerprint16, mmap_file_static, prune_cache_dir, runtime_cache_dir, LacunaTokenizer,
+    mmap_file_static, model_cache_fingerprint16, prune_cache_dir, runtime_cache_dir,
+    LacunaTokenizer,
 };
 use ort::environment::Environment;
 use ort::session::{builder::GraphOptimizationLevel, Session};
@@ -250,23 +251,23 @@ fn resolve_model_dir(explicit: Option<&Path>) -> Result<PathBuf, String> {
         }
     }
     if let Ok(cwd) = env::current_dir() {
-        cands.push(cwd.join("checkpoints").join("v14_onnx"));
+        cands.push(cwd.join("checkpoints").join("v15_onnx"));
     }
     if let Ok(exe) = env::current_exe() {
         if let Some(bin_dir) = exe.parent() {
             if let Some(prefix) = bin_dir.parent() {
-                cands.push(prefix.join("share").join("lacuna").join("v14_onnx"));
+                cands.push(prefix.join("share").join("lacuna").join("v15_onnx"));
             }
         }
         if let Some(root) = exe.parent().and_then(|p| p.parent()).and_then(|p| p.parent()).and_then(|p| p.parent()) {
-            cands.push(root.join("checkpoints").join("v14_onnx"));
+            cands.push(root.join("checkpoints").join("v15_onnx"));
         }
     }
     if let Ok(home) = env::var("HOME") {
         let base = env::var("XDG_CACHE_HOME")
             .map(PathBuf::from)
             .unwrap_or_else(|_| PathBuf::from(home).join(".cache"));
-        cands.push(base.join("lacuna").join("v14_onnx"));
+        cands.push(base.join("lacuna").join("v15_onnx"));
     }
 
     for c in &cands {
@@ -570,7 +571,9 @@ impl RustOnnxCrfEngine {
                     .map(|e| e.eq_ignore_ascii_case("onnx"))
                     .unwrap_or(false);
                 if is_onnx {
-                    if let (Some(cache_dir), Ok(fp)) = (runtime_cache_dir(), file_fingerprint16(&onnx_path)) {
+                    if let (Some(cache_dir), Ok(fp)) =
+                        (runtime_cache_dir(), model_cache_fingerprint16(&onnx_path))
+                    {
                         let arch = env::consts::ARCH;
                         let ort_cache = cache_dir.join(format!(
                             "model_{fp}_{arch}_ort1.{}.ort",

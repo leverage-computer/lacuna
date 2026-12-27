@@ -95,6 +95,29 @@ def file_fingerprint16(path: Path) -> str:
     return h.hexdigest()[:16]
 
 
+def model_cache_fingerprint16(onnx_path: Path) -> str:
+    """Collision-safe `.ort` cache key mixing `file_fingerprint16(onnx_path)` with sibling `config.json`.
+
+    Fixed-offset byte probes alone can collide if two exported ONNX graphs differ only in a tiny
+    interior scalar initializer (e.g. `rubric_temperature`). Mixing the sibling `config.json`
+    manifest (which records full-file SHA-256 digests) takes <0.05 ms and guarantees zero stale
+    `.ort` cache hits while keeping identical Python/Rust cache keys.
+    """
+    fp = file_fingerprint16(onnx_path)
+    cfg_path = onnx_path.parent / "config.json"
+    if not cfg_path.is_file():
+        return fp
+    try:
+        cfg_bytes = cfg_path.read_bytes()
+    except OSError:
+        return fp
+    h = hashlib.sha256()
+    h.update(fp.encode("ascii"))
+    h.update(b"\x00")
+    h.update(cfg_bytes)
+    return h.hexdigest()[:16]
+
+
 class FastEncoding:
     """Lightweight duck-typed replacement for `tokenizers.Encoding`."""
 

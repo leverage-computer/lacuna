@@ -1,7 +1,7 @@
 """Automated Retain/Drop Regression Gate for Lacuna Model Generations.
 
 Compares a candidate model's JSON benchmark audit against the promoted baseline audit
-(`eval/v14_baseline_audit.json` by default), checking:
+(`eval/v15_baseline_audit.json` by default), checking:
   1. Zero-leakage & `eval/suite_manifest.json` integrity (when `--train-file` is passed or locally present)
   2. Aggregate quality thresholds across Agent-Core, Core-4, Blind-7, All-16, X8 Syntax, X9 Chat/IDs, X10 Contrastive Pairs, X11 Agent Runtime, X12 Agent Sessions, X13 Tamarillo OOD, X14 Wild Clean, X15 Long-Context Haystack, X16 Adversarial Hardening, and Multi-Class Span Label Accuracy
   3. Per-suite emergency circuit breakers (no suite may drop > 1.5% F1 or spike > 2.5% FPR)
@@ -12,7 +12,7 @@ Compares a candidate model's JSON benchmark audit against the promoted baseline 
 Usage:
   # Compare an existing candidate audit JSON against the promoted baseline:
   PYTHONPATH=src:. .venv/bin/python -m eval.regression_gate \
-    --baseline eval/v14_baseline_audit.json \
+    --baseline eval/v15_baseline_audit.json \
     --candidate eval/latest_benchmark.json
 
   # Run full 24-suite benchmark on a new checkpoint and gate it in one command:
@@ -78,7 +78,7 @@ AGENT_CORE_SUITES = (
     "x12-agent-sessions",
     "x13-tamarillo-ood",
 )
-NEGATIVE_ONLY_SUITES = frozenset({"x14-wild-clean"})
+NEGATIVE_ONLY_SUITES = frozenset({"x14-wild-clean", "x17-real-oss-clean"})
 MULTICLASS_LABEL_SUITES = (
     "gold",
     "syntax",
@@ -439,25 +439,33 @@ def evaluate_gate(
                 f"Strict Pair Acc **{c_x11_pacc:.2f}%** | Exact **{cx11['exact_span_f1']*100:.2f}%** | 0-Span FPs: {c_x11_ro}"
             )
 
-    if "x14-wild-clean" in cand_s:
-        cx14 = cand_s["x14-wild-clean"]["lacuna"]
-        c14_fpr = cx14["benign_fpr"] * 100.0
-        c14_ro = len(cx14.get("rubric_only_fp_ids", []))
-        if "x14-wild-clean" in base_s:
-            bx14 = base_s["x14-wild-clean"]["lacuna"]
-            b14_fpr = bx14["benign_fpr"] * 100.0
-            d14_fpr = c14_fpr - b14_fpr
+    for neg_key, neg_label in (
+        ("x14-wild-clean", "X14 Wild Clean Negative Stress (1,000 turns)"),
+        ("x17-real-oss-clean", "X17 Real-World Clean OSS & Diffs (1,000 files)"),
+    ):
+        if neg_key not in cand_s:
+            continue
+        cxn = cand_s[neg_key]["lacuna"]
+        cn_fpr = cxn["benign_fpr"] * 100.0
+        cn_ro = len(cxn.get("rubric_only_fp_ids", []))
+        cn_100kb = cand_s[neg_key].get("fps_per_100kb")
+        kb_str = f" | {cn_100kb:.2f} FPs/100KB" if cn_100kb is not None else ""
+        if neg_key in base_s:
+            bxn = base_s[neg_key]["lacuna"]
+            bn_fpr = bxn["benign_fpr"] * 100.0
+            dn_fpr = cn_fpr - bn_fpr
             print(
-                f"- **X14 Wild Clean Negative Stress (1,000 turns):** "
-                f"FPR {b14_fpr:.2f}% -> **{c14_fpr:.2f}%** ({d14_fpr:+.2f}%) | "
-                f"Clean Pass **{100.0 - c14_fpr:.2f}%** | 0-Span FPs: {c14_ro}"
+                f"- **{neg_label}:** "
+                f"FPR {bn_fpr:.2f}% -> **{cn_fpr:.2f}%** ({dn_fpr:+.2f}%) | "
+                f"Clean Pass **{100.0 - cn_fpr:.2f}%**{kb_str} | 0-Span FPs: {cn_ro}"
             )
-            if d14_fpr > 0.30:
-                failures.append(f"X14 Wild Clean FPR regressed {d14_fpr:+.2f}% (limit: +0.30%)")
+            if dn_fpr > 0.30:
+                short_tag = "X14 Wild Clean" if neg_key == "x14-wild-clean" else "X17 Real-World Clean OSS"
+                failures.append(f"{short_tag} FPR regressed {dn_fpr:+.2f}% (limit: +0.30%)")
         else:
             print(
-                f"- **X14 Wild Clean Negative Stress (new, 1,000 turns):** "
-                f"FPR **{c14_fpr:.2f}%** | Clean Pass **{100.0 - c14_fpr:.2f}%** | 0-Span FPs: {c14_ro}"
+                f"- **{neg_label} (new):** "
+                f"FPR **{cn_fpr:.2f}%** | Clean Pass **{100.0 - cn_fpr:.2f}%**{kb_str} | 0-Span FPs: {cn_ro}"
             )
 
     for key, label in (
@@ -592,8 +600,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--baseline",
         type=Path,
-        default=root / "eval" / "v14_baseline_audit.json",
-        help="Promoted baseline benchmark JSON (default: eval/v14_baseline_audit.json).",
+        default=root / "eval" / "v15_baseline_audit.json",
+        help="Promoted baseline benchmark JSON (default: eval/v15_baseline_audit.json).",
     )
     parser.add_argument(
         "--candidate",

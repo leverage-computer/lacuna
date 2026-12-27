@@ -92,6 +92,11 @@
     "x9_chat_ids_regression.jsonl": {
       "rows": 270,
       "sha256": "615e738644a87617c13fded8fa9716ef186eb31cc6f02eebfe06bf1776969f14"
+    },
+    "x17_real_oss_clean.jsonl": {
+      "rows": 1000,
+      "sha256": "c18df7c953aab33f93a06e4b1b34e9c43a9259992ac6a61a5b79a781174848e9",
+      "description": "Locked X17: Real-World Clean OSS & Git-Diff Stress Suite (1,000 unedited files/diffs across 10 ecosystems & 15 permissive-licensed repos)"
     }
   }
 }

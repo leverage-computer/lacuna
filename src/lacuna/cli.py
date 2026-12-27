@@ -109,7 +109,7 @@ def _handle_download(argv: list[str]) -> int:
     p.add_argument("--repo", default=None, help="Hugging Face model repo ID (default: leverage-computer/lacuna; override via LACUNA_HF_REPO).")
     p.add_argument("--revision", default=None, help="Pinned git commit SHA or tag (default: pinned v14 commit).")
     p.add_argument("--variant", default="int8", choices=["int8", "fp32"], help="Weight variant to download (default: int8 ~308 MB).")
-    p.add_argument("--dest", type=Path, default=None, help="Destination directory (default: ~/.cache/lacuna/v14_onnx).")
+    p.add_argument("--dest", type=Path, default=None, help="Destination directory (default: ~/.cache/lacuna/v15_onnx).")
     args = p.parse_args(argv)
     from lacuna.onnx_crf_engine import download_model_bundle
 

@@ -11,6 +11,6 @@ tests/
 src/training/
 rust-cli/target/
 checkpoints/*
-!checkpoints/v14_onnx/
-checkpoints/v14_onnx/model.onnx
+!checkpoints/v15_onnx/
+checkpoints/v15_onnx/model.onnx
 output

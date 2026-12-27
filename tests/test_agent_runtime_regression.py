@@ -797,3 +797,136 @@ def test_gen22_multichunk_rsa_pem_and_adversarial_hardening_guarantees(shield: L
     ):
         d_ok = shield.redact(benign_nonlatin)
         assert d_ok.action == "allow", f"Non-Latin FP on {benign_nonlatin!r}: {d_ok.spans}"
+
+
+def test_x17_real_oss_manifest_gate_and_cache_fingerprint_collision_safety(tmp_path: Path):
+    """Verify X17 manifest lock (1,000 real OSS files/diffs), X17 gate breaker, and collision-safe .ort cache keys."""
+    from lacuna.fast_bpe import file_fingerprint16, model_cache_fingerprint16
+
+    root = Path(__file__).resolve().parents[1]
+    manifest = json.loads((root / "eval" / "suite_manifest.json").read_text(encoding="utf-8"))
+    assert len(manifest["suites"]) >= 24
+    assert manifest["suites"]["x17_real_oss_clean.jsonl"]["rows"] == 1000
+
+    # Verify model_cache_fingerprint16 prevents stale .ort cache hits when sibling config.json changes
+    m = tmp_path / "model_int8.onnx"
+    c = tmp_path / "config.json"
+    m.write_bytes(b"X" * 4096)
+    fp_bare = file_fingerprint16(m)
+    assert model_cache_fingerprint16(m) == fp_bare
+    c.write_text('{"files":{"model_int8.onnx":{"sha256":"1111"}}}', encoding="utf-8")
+    fp1 = model_cache_fingerprint16(m)
+    assert len(fp1) == 16 and fp1 != fp_bare
+    c.write_text('{"files":{"model_int8.onnx":{"sha256":"2222"}}}', encoding="utf-8")
+    fp2 = model_cache_fingerprint16(m)
+    assert fp2 != fp1
+
+    # Verify regression_gate enforces X17 Real-World Clean OSS FPR threshold (+0.30%)
+    def _entry(f1: float, fpr: float, ex: float = 0.96) -> dict:
+        return {
+            "lacuna": {
+                "prompt_f1": f1,
+                "prompt_recall": f1,
+                "benign_fpr": fpr,
+                "exact_span_f1": ex,
+                "syntax_valid_rate": 1.0,
+                "p50_ms": 12.0,
+                "prompt_fp_ids": [],
+                "prompt_fn_ids": [],
+                "rubric_only_fp_ids": [],
+                "syntax_fail_ids": [],
+                "span_split_ids": [],
+                "pair_total": 0,
+            }
+        }
+
+    base = {k: _entry(0.96, 0.005) for k in ALL16_SUITES}
+    base["x17-real-oss-clean"] = _entry(0.0, 0.005, ex=0.0)
+    bp = tmp_path / "base.json"
+    bp.write_text(json.dumps({"suites": base}), encoding="utf-8")
+
+    bad = json.loads(json.dumps(base))
+    bad["x17-real-oss-clean"]["lacuna"]["benign_fpr"] = 0.012
+    cp = tmp_path / "bad.json"
+    cp.write_text(json.dumps({"suites": bad}), encoding="utf-8")
+
+    ok, fails = evaluate_gate(bp, cp, root=tmp_path, skip_codebase_sweep=True, skip_leakage=True)
+    assert not ok
+    assert "X17 Real-World Clean OSS FPR" in "\n".join(fails)
+
+
+def test_gen23_real_oss_git_diffs_gha_shas_certs_and_pii_guarantees(shield: Lacuna):
+    """Gen 23 / Model v15: zero FPs on real git show headers, GHA SHAs, Base64 public EKS certs & OSS metadata,
+    while preserving 100% recall on injected secret twins and personal PII email records."""
+    # 1. Real `git show` commit header + noreply Author/Co-authored-by/Signed-off-by -> ALLOW
+    clean_diff = (
+        "commit 8e852a84c91f2a7b6d0e3c4a9b1f2e3d4c5b6a79\n"
+        "Author: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>\n"
+        "Date:   Tue Dec 27 14:22:00 2026 +0000\n\n"
+        "    build(deps): bump actions/create-github-app-token from 3.4.0 to 3.5.0 (#4120)\n\n"
+        "    Signed-off-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>\n"
+        "    Co-authored-by: Maya Chen <14288123+mayachen@users.noreply.github.com>\n"
+        "diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml\n"
+        "@@ -18,3 +18,3 @@ jobs:\n"
+        "-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0\n"
+        "+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0\n"
+    )
+    d_clean = shield.redact(clean_diff)
+    assert d_clean.action == "allow", f"FP on real git show + GHA SHA diff: p_real={d_clean.rubric_probs['HAS_REAL_SECRET']:.2f} spans={d_clean.spans}"
+
+    # Matching `git show` commit with an accidentally committed credential -> REDACT cleanly
+    secret_diff = (
+        "commit 8e852a84c91f2a7b6d0e3c4a9b1f2e3d4c5b6a79\n"
+        "Author: Maya Chen <14288123+mayachen@users.noreply.github.com>\n"
+        "Date:   Tue Dec 27 14:25:00 2026 +0000\n\n"
+        "    chore: temporary staging config\n\n"
+        "+const ADMIN_PASS = \"amber-fjord-842!\"\n"
+    )
+    d_sec = shield.redact(secret_diff)
+    assert d_sec.action == "redact" and "amber-fjord-842!" not in d_sec.sanitized_text
+    assert "49699333" not in d_sec.sanitized_text and "14288123+mayachen@users.noreply.github.com" in d_sec.sanitized_text
+    assert d_sec.vault.restore(d_sec.sanitized_text) == secret_diff
+
+    # 2. Base64-encoded public EKS X.509 certificate -> ALLOW vs Base64 RSA private key -> REDACT
+    alpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    pub_pem = "-----BEGIN CERTIFICATE-----\n" + "\n".join(
+        "".join(alpha[(i * 17 + j * 5) % 64] for j in range(64)) for i in range(6)
+    ) + "\n-----END CERTIFICATE-----"
+    pub_b64 = base64.b64encode(pub_pem.encode()).decode()
+    eks_clean = f'  cluster_endpoint    = "https://ABCDEF1234567890.gr7.us-east-1.eks.amazonaws.com"\n  cluster_auth_base64 = "{pub_b64}"\n'
+    d_eks = shield.redact(eks_clean)
+    assert d_eks.action == "allow", f"FP on Base64 public EKS cert: {d_eks.spans}"
+
+    priv_pem = "-----BEGIN RSA PRIVATE KEY-----\n" + "\n".join(
+        "".join(alpha[(i * 19 + j * 7 + 3) % 64] for j in range(64)) for i in range(6)
+    ) + "\n-----END RSA PRIVATE KEY-----"
+    priv_b64 = base64.b64encode(priv_pem.encode()).decode()
+    eks_secret = f'  cluster_endpoint = "https://k8s.internal:6443"\n  client_key_data  = "{priv_b64}"\n'
+    d_priv = shield.redact(eks_secret)
+    assert d_priv.action == "redact" and priv_b64[:32] not in d_priv.sanitized_text
+    assert d_priv.vault.restore(d_priv.sanitized_text) == eks_secret
+
+    # 3. Clean OSS artifacts: Sec-WebSocket-Key, Helm Chart.yaml maintainers, pyproject.toml authors,
+    #    Caddy bcrypt test hash, Terraform username-only RDS, localhost dummy token URL
+    benign_oss = [
+        'req.Header.Set("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==")\nres.Header.Set("Sec-WebSocket-Accept", "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=")\n',
+        "apiVersion: v2\nname: kube-state-metrics\nmaintainers:\n  - name: release-bot\n    email: 12345678+release-bot@users.noreply.github.com\n",
+        "[project]\nname = 'lacuna-demo'\nauthors = [\n    {name = 'Maya Chen', email = '14288123+mayachen@users.noreply.github.com'},\n]\n",
+        "basic_auth {\n  alice $2a$04$n8v6k2m9p4q7r1s5t8u2v.w3x6y9z1a4b7c0d3e6f9g2h5i8j1k4m\n}\n// Test bcrypt verifier hash\n",
+        'module "replica" {\n  engine_version = local.engine_version\n  db_name = "replicaPostgresql"\n  username = "replica_postgresql"\n  port = 5432\n}\n',
+        'serverURL: "http://localhost:8888/lab?token=abc",\nwant: "https://ideal-space-fishstick-abc-8888.app.github.dev/lab?token=abc",\n',
+    ]
+    for txt in benign_oss:
+        d_ok = shield.redact(txt)
+        assert d_ok.action == "allow", f"Gen 23 OSS FP on {txt[:80]!r}: p_real={d_ok.rubric_probs['HAS_REAL_SECRET']:.2f} spans={d_ok.spans}"
+
+    # 4. Personal contact / GDPR JSON email record must still redact cleanly (semantic boundary vs OSS metadata)
+    pii_rec = (
+        '{\n  "data_subjects": [\n    {\n'
+        '      "full_name": "Elena Novak",\n'
+        '      "email": "elena.novak@virtualedulab.es",\n'
+        '      "phone": "(+34) 987 654 321"\n    }\n  ]\n}\n'
+    )
+    d_pii = shield.redact(pii_rec)
+    assert d_pii.action == "redact" and "elena.novak@virtualedulab.es" not in d_pii.sanitized_text
+    assert d_pii.vault.restore(d_pii.sanitized_text) == pii_rec

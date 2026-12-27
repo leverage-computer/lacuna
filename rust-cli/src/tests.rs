@@ -1,4 +1,5 @@
 use super::*;
+use crate::fast_bpe::file_fingerprint16;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn unique_tmp_dir(tag: &str) -> PathBuf {
@@ -286,5 +287,28 @@ fn test_file_fingerprint16_detects_interior_edits_and_prune_cache_dir() {
         .filter(|e| e.file_name().to_string_lossy().ends_with(".ort"))
         .collect();
     assert_eq!(remaining.len(), 2);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_model_cache_fingerprint16_mixes_sibling_config_json() {
+    let dir = unique_tmp_dir("model_fp");
+    let model = dir.join("model_int8.onnx");
+    let cfg = dir.join("config.json");
+    fs::write(&model, vec![b'B'; 4096]).unwrap();
+
+    // Without config.json, matches raw file_fingerprint16
+    let fp_bare = file_fingerprint16(&model).unwrap();
+    assert_eq!(model_cache_fingerprint16(&model).unwrap(), fp_bare);
+
+    // With sibling config.json, mixes manifest SHA-256 so scalar-only graph edits never collide
+    fs::write(&cfg, r#"{"files":{"model_int8.onnx":{"sha256":"aaaa"}}}"#).unwrap();
+    let fp_cfg1 = model_cache_fingerprint16(&model).unwrap();
+    assert_eq!(fp_cfg1.len(), 16);
+    assert_ne!(fp_cfg1, fp_bare);
+
+    fs::write(&cfg, r#"{"files":{"model_int8.onnx":{"sha256":"bbbb"}}}"#).unwrap();
+    let fp_cfg2 = model_cache_fingerprint16(&model).unwrap();
+    assert_ne!(fp_cfg1, fp_cfg2);
     let _ = fs::remove_dir_all(&dir);
 }

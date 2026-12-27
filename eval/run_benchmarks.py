@@ -249,14 +249,19 @@ SUITE_REGISTRY: dict[str, tuple[str, Callable[[Path], list[GoldExample]], bool]]
         _load_x16_adversarial,
         False,
     ),
+    "x17-real-oss-clean": (
+        "Locked X17: Real-World Clean OSS & Git-Diff Stress (1,000 unedited files/diffs across 10 ecosystems & 15 repos)",
+        lambda r: load_gold_benchmark(r / "eval" / "x17_real_oss_clean.jsonl"),
+        False,
+    ),
 }
 
 PRESETS: dict[str, list[str]] = {
     "fast": ["creddata", "edges", "agentic", "syntax", "x9-chat-ids", "x10-pairs", "x11-agent-runtime", "x12-agent-sessions", "x16-adversarial"],
-    "agent": ["agentic", "syntax", "x9-chat-ids", "x10-pairs", "x11-agent-runtime", "x12-agent-sessions", "x13-tamarillo-ood", "x14-wild-clean", "x15-long-haystack", "x16-adversarial", "x5-creddetx", "x2-arthur", "creddata", "x6-egemma-sec", "x7-lookalikes"],
+    "agent": ["agentic", "syntax", "x9-chat-ids", "x10-pairs", "x11-agent-runtime", "x12-agent-sessions", "x13-tamarillo-ood", "x14-wild-clean", "x15-long-haystack", "x16-adversarial", "x17-real-oss-clean", "x5-creddetx", "x2-arthur", "creddata", "x6-egemma-sec", "x7-lookalikes"],
     "core": ["creddata", "edges", "agentic", "public", "gold", "stress", "syntax", "x9-chat-ids", "x10-pairs", "x11-agent-runtime", "x12-agent-sessions", "x16-adversarial"],
     "blind": ["x1-kingfisher", "x2-arthur", "x3-yelp", "x4-umd-pci", "x5-creddetx", "x6-egemma-sec", "x7-lookalikes", "x13-tamarillo-ood"],
-    "real": ["creddata", "edges", "agentic", "syntax", "x9-chat-ids", "x10-pairs", "x11-agent-runtime", "x12-agent-sessions", "x13-tamarillo-ood", "x14-wild-clean", "x15-long-haystack", "x16-adversarial", "public", "gold", "stress", "x5-creddetx", "x6-egemma-sec", "x7-lookalikes"],
+    "real": ["creddata", "edges", "agentic", "syntax", "x9-chat-ids", "x10-pairs", "x11-agent-runtime", "x12-agent-sessions", "x13-tamarillo-ood", "x14-wild-clean", "x15-long-haystack", "x16-adversarial", "x17-real-oss-clean", "public", "gold", "stress", "x5-creddetx", "x6-egemma-sec", "x7-lookalikes"],
     "x9": ["x9-chat-ids"],
     "x10": ["x10-pairs"],
     "x11": ["x11-agent-runtime"],
@@ -265,6 +270,7 @@ PRESETS: dict[str, list[str]] = {
     "x14": ["x14-wild-clean"],
     "x15": ["x15-long-haystack"],
     "x16": ["x16-adversarial"],
+    "x17": ["x17-real-oss-clean"],
     "all": list(SUITE_REGISTRY.keys()),
 }
 
@@ -292,6 +298,7 @@ LOCKED_EVAL_FILES: tuple[str, ...] = (
     "x14_wild_clean.jsonl",
     "x15_long_haystack.jsonl",
     "x16_adversarial_hardening.jsonl",
+    "x17_real_oss_clean.jsonl",
 )
 
 
@@ -328,6 +335,7 @@ def check_zero_leakage(root: Path, train_file: Path | None = None) -> int:
             print(f"[Manifest Audit] Verified SHA-256 integrity of local suites against {manifest_path.name}.")
 
     default_candidates = [
+        root / "data" / "gen23_real_oss_train.jsonl",
         root / "data" / "gen22_hardening_train.jsonl",
         root / "data" / "gen21_wild_clean_train.jsonl",
         root / "data" / "gen20_agent_v11_train.jsonl",
@@ -547,12 +555,17 @@ def run_cli(argv: list[str] | None = None) -> dict[str, Any]:
         rows.append((f"**{model_tag}**", r_ours))
 
         is_neg_only = bool(data) and not any(ex.has_real_secret for ex in data)
+        total_kb = sum(len(ex.text.encode("utf-8")) for ex in data) / 1024.0
+        if is_neg_only:
+            suite_res["total_kb"] = round(total_kb, 1)
+            suite_res["fps_per_100kb"] = round(len(r_ours.prompt_fp_ids) / max(1e-6, total_kb / 100.0), 3)
         for label, rep in rows:
             if is_neg_only:
                 clean_rate = (1.0 - rep.benign_fpr) * 100.0
+                fp_100kb = len(rep.prompt_fp_ids) / max(1e-6, total_kb / 100.0)
                 print(
                     f"| `{sname}` ({len(data)}) | {label} | — | — | — | "
-                    f"**{rep.benign_fpr*100:.2f}%** | — | — | Clean {clean_rate:.2f}% | {rep.p50_ms:.2f} |"
+                    f"**{rep.benign_fpr*100:.2f}%** | — | — | Clean {clean_rate:.2f}% ({fp_100kb:.2f}/100KB) | {rep.p50_ms:.2f} |"
                 )
             else:
                 if rep.syntax_valid_rate is not None:

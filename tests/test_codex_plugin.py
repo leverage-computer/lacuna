@@ -459,9 +459,9 @@ def test_codex_mcp_uses_fail_fast_block_mode_when_blocking(tmp_path):
 def test_codex_mcp_live_warm_rust_binary_if_built():
     """End-to-end live verification against the real compiled Rust `lacuna --serve` binary."""
     rs_bin = ROOT / "rust-cli" / "target" / "release" / "lacuna"
-    model_dir = ROOT / "checkpoints" / "v14_onnx"
+    model_dir = ROOT / "checkpoints" / "v15_onnx"
     if not model_dir.exists():
-        model_dir = Path.home() / ".cache" / "lacuna" / "v14_onnx"
+        model_dir = Path.home() / ".cache" / "lacuna" / "v15_onnx"
     if not rs_bin.exists() or not model_dir.exists():
         return
 
@@ -565,9 +565,9 @@ def test_codex_mcp_live_warm_rust_binary_if_built():
 def test_codex_mcp_identifies_line_and_safe_context_without_leaking_sibling_secrets():
     """Verify live Rust `lacuna --serve` identifies exact line & redacted context on BOTH prompt & tool call."""
     rs_bin = ROOT / "rust-cli" / "target" / "release" / "lacuna"
-    model_dir = ROOT / "checkpoints" / "v14_onnx"
+    model_dir = ROOT / "checkpoints" / "v15_onnx"
     if not model_dir.exists():
-        model_dir = Path.home() / ".cache" / "lacuna" / "v14_onnx"
+        model_dir = Path.home() / ".cache" / "lacuna" / "v15_onnx"
     if not rs_bin.exists() or not model_dir.exists():
         return
 

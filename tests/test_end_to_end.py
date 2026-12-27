@@ -387,6 +387,19 @@ def test_rust_cli_exact_parity_if_built():
     for line in pem_lines:
         assert line not in p_rs_pem.stdout
 
+    # Gen 23 real `git show` + GitHub Actions pinned SHA parity (Rust == Python, both ALLOW)
+    clean_git_diff = (
+        "commit 8e852a84c91f2a7b6d0e3c4a9b1f2e3d4c5b6a79\n"
+        "Author: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>\n"
+        "Date:   Tue Dec 27 14:22:00 2026 +0000\n\n"
+        "-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0\n"
+        "+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0\n"
+    )
+    p_py_git = subprocess.run(cmd_py + ["--redact"], input=clean_git_diff, text=True, capture_output=True)
+    p_rs_git = subprocess.run([str(rs_bin), "--redact"], input=clean_git_diff, text=True, capture_output=True)
+    assert p_py_git.returncode == p_rs_git.returncode == 0
+    assert p_py_git.stdout == p_rs_git.stdout == clean_git_diff
+
     # Multi-chunk fail-fast BLOCK mode parity (Wave 1, Wave 2, and Wave 3 boundaries — both plain and --json)
     wave_docs = [
         big_doc,

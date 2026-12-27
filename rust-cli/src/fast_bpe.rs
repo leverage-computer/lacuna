@@ -165,6 +165,28 @@ pub fn file_fingerprint16(path: &Path) -> Result<String, String> {
     Ok(out)
 }
 
+/// Collision-safe `.ort` cache fingerprint combining `file_fingerprint16(onnx_path)` with sibling
+/// `config.json` (which carries full-file SHA-256 digests). Bit-exact with Python `fast_bpe.py`.
+pub fn model_cache_fingerprint16(onnx_path: &Path) -> Result<String, String> {
+    let fp = file_fingerprint16(onnx_path)?;
+    if let Some(parent) = onnx_path.parent() {
+        let cfg_path = parent.join("config.json");
+        if let Ok(cfg_bytes) = fs::read(&cfg_path) {
+            let mut hasher = Sha256::new();
+            hasher.update(fp.as_bytes());
+            hasher.update([0u8]);
+            hasher.update(&cfg_bytes);
+            let digest = hasher.finalize();
+            let mut out = String::with_capacity(16);
+            for b in &digest[..8] {
+                out.push_str(&format!("{:02x}", b));
+            }
+            return Ok(out);
+        }
+    }
+    Ok(fp)
+}
+
 fn read_up_to(f: &mut File, buf: &mut [u8]) -> std::io::Result<usize> {
     let mut total = 0usize;
     while total < buf.len() {
