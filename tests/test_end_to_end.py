@@ -340,7 +340,7 @@ def test_rust_cli_exact_parity_if_built():
         ([], "if (!GH&&dwedwe) return false;\n"),
         (["--redact"], "The branch is blue-falcon, the password is blue-falcon.\n"),
         (["--redact", "--context", "$ uuidgen"], "550e8400-e29b-41d4-a716-446655440000\n"),
-        (["--redact", "--context", "$ printenv STRIPE_API_KEY"], "k9mP2xR7nL4vW8cT1jH6yB3fD5zE0uAq\n"),
+        (["--redact", "--context", "$ printenv DB_PASSWORD"], "k9mP2xR7nL4vW8cT1jH6yB3fD5zE0uAq\n"),
         (["--redact", "--context", "$ curl -u admin:VelvetProd99! https://api.example.com"], '{"status":"ok"}\n'),
         (
             ["--redact"],
@@ -354,6 +354,19 @@ def test_rust_cli_exact_parity_if_built():
         p_rs = subprocess.run([str(rs_bin)] + flags + ["-t", text], text=True, capture_output=True)
         assert p_py.returncode == p_rs.returncode
         assert p_py.stdout == p_rs.stdout
+
+    # Context-only prefixless vendor key (`STRIPE_API_KEY` + bare 32-char value): verify both Python and Rust
+    # redact the exact same span & SHA-256 across ORT minor versions (1.23 vs 1.24 may split PAYMENT_SAAS vs GENERIC).
+    stripe_val = "k9mP2xR7nL4vW8cT1jH6yB3fD5zE0uAq\n"
+    p_py_st = subprocess.run(cmd_py + ["--redact", "--json", "--context", "$ printenv STRIPE_API_KEY", "-t", stripe_val], text=True, capture_output=True)
+    p_rs_st = subprocess.run([str(rs_bin), "--redact", "--json", "--context", "$ printenv STRIPE_API_KEY", "-t", stripe_val], text=True, capture_output=True)
+    assert p_py_st.returncode == p_rs_st.returncode == 0
+    j_py_st, j_rs_st = json.loads(p_py_st.stdout), json.loads(p_rs_st.stdout)
+    assert j_py_st["action"] == j_rs_st["action"] == "redact"
+    assert stripe_val.strip() not in j_py_st["sanitized_text"] and stripe_val.strip() not in j_rs_st["sanitized_text"]
+    assert [(f["start"], f["end"], f["secret_sha256_prefix"]) for f in j_py_st["findings"]] == [
+        (f["start"], f["end"], f["secret_sha256_prefix"]) for f in j_rs_st["findings"]
+    ]
 
     # Multi-chunk (>6 windows) parallel Rust == Python exact parity on a ~10 KB log file
     filler = "2026-12-24T09:15:00Z INFO api.gateway request_id=req_4421 status=200 latency_ms=4 region=eu-central-1\n"
