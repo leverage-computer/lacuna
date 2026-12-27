@@ -136,15 +136,13 @@ echo 'The branch is blue-falcon, the password is blue-falcon.' | lacuna --redact
   <section class="demo" id="plugins">
     <h2>Install it in your favorite agent.</h2>
     <p class="where">Works natively in <b>OpenCode</b>, <b>Claude</b> and <b>Codex</b>.</p>
-    <div class="examples" data-nosnippet>
-      <figure class="shot">
-        <div><img src="opencode.webp" width="2000" height="1547" alt="OpenCode Desktop with a Lacuna dialog over the chat: 2 secrets detected, a database connection URI on line 2 and a password on line 3, both shown as REDACTED. Buttons: Allow (false positive), Block prompt, Redact &amp; send."></div>
-      </figure>
-      <figure class="config">
-        <figcaption>Ask, redact or block. Set it inside OpenCode.</figcaption>
-        <div><img src="opencode-settings.webp" width="2000" height="1555" alt="Lacuna panel in OpenCode Desktop. Detection mode: Ask, Redact or Block, with Ask selected. Buttons to pause the guard, reset the false-positive allowlist and refresh, above the engine status and session counts."></div>
-      </figure>
-    </div>
+    <figure class="stage" data-nosnippet>
+      <div class="scene">
+        <div class="shot"><img src="opencode.webp" width="2000" height="1547" alt="OpenCode Desktop with a Lacuna dialog over the chat: 2 secrets detected, a database connection URI on line 2 and a password on line 3, both shown as REDACTED. Buttons: Allow (false positive), Block prompt, Redact &amp; send."></div>
+        <div class="config"><img src="opencode-settings.webp" width="2000" height="1555" alt="Lacuna panel in OpenCode Desktop. Detection mode: Ask, Redact or Block, with Ask selected. Buttons to pause the guard, reset the false-positive allowlist and refresh, above the engine status and session counts."></div>
+      </div>
+      <figcaption>Ask, redact or block. Set it inside OpenCode.</figcaption>
+    </figure>
 
     <div class="tabs" role="tablist" aria-label="Agent plugins">
       <button type="button" role="tab" id="tab-opencode" aria-controls="plug" aria-selected="true" tabindex="0"
