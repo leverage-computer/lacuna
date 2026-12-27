@@ -183,7 +183,7 @@ class PureNeuralCascadeEngine:
         elif p_real < cfg.min_real_secret_prob:
             spans = []
 
-        decision = apply_policy(text, merge_overlapping_spans(spans), rubric, cfg)
+        decision = apply_policy(text, merge_overlapping_spans(spans, text=text), rubric, cfg)
         decision.latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         return decision
 

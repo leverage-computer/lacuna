@@ -13,13 +13,13 @@ We keep large model weights out of Git and PyPI. Model weights are hosted on **[
 hf auth login
 
 # 2. Upload the promoted bundle and tag immutably (see AGENTS.md Step 1 for checksums.txt staging)
-hf upload leverage-computer/lacuna checkpoints/v13_onnx .
+hf upload leverage-computer/lacuna checkpoints/v14_onnx .
 ```
 
 After uploading, tag `v<N>` on Hugging Face and pin the exact 40-char commit SHA in [install.sh](install.sh) (`DEFAULT_HF_REV`, `DEFAULT_MODEL_INT8_SHA256`) and [src/lacuna/onnx_crf_engine.py](src/lacuna/onnx_crf_engine.py):
 ```python
 DEFAULT_HF_REPO = os.environ.get("LACUNA_HF_REPO", "leverage-computer/lacuna")
-DEFAULT_HF_REVISION = os.environ.get("LACUNA_HF_REVISION", "7261d03f7e7873959b244c360c7df912ebafbbb2")
+DEFAULT_HF_REVISION = os.environ.get("LACUNA_HF_REVISION", "06f05e76cd805e31ee0a99453dd51bf47ad55ebe")
 ```
 
 ---
@@ -32,7 +32,7 @@ DEFAULT_HF_REVISION = os.environ.get("LACUNA_HF_REVISION", "7261d03f7e7873959b24
 3. Push a version tag to build the Linux binaries (`x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`) on GitHub Actions, generate `checksums.txt`, and publish the GitHub Release automatically:
 
 ```bash
-git tag v1.7.0 && git push origin v1.7.0
+git tag v1.8.0 && git push origin v1.8.0
 ```
 
 4. Build and attach the macOS Apple Silicon (`aarch64-apple-darwin`) binary locally (macOS builds & tests run locally rather than on GitHub Actions runners):
@@ -42,10 +42,10 @@ make build-rust
 TMP_MAC="$(mktemp -d /tmp/lacuna-mac.XXXXXX)"
 mkdir -p "$TMP_MAC/stage"
 cp rust-cli/target/release/lacuna LICENSE README.md "$TMP_MAC/stage/"
-tar -czf "$TMP_MAC/lacuna-v1.7.0-aarch64-apple-darwin.tar.gz" -C "$TMP_MAC/stage" .
-gh release download v1.7.0 -R leverage-computer/lacuna -p 'checksums.txt' -D "$TMP_MAC"
-(cd "$TMP_MAC" && shasum -a 256 lacuna-v1.7.0-aarch64-apple-darwin.tar.gz >> checksums.txt && sort -k2 -u checksums.txt -o checksums.txt)
-gh release upload v1.7.0 "$TMP_MAC/lacuna-v1.7.0-aarch64-apple-darwin.tar.gz" "$TMP_MAC/checksums.txt" -R leverage-computer/lacuna --clobber
+tar -czf "$TMP_MAC/lacuna-v1.8.0-aarch64-apple-darwin.tar.gz" -C "$TMP_MAC/stage" .
+gh release download v1.8.0 -R leverage-computer/lacuna -p 'checksums.txt' -D "$TMP_MAC"
+(cd "$TMP_MAC" && shasum -a 256 lacuna-v1.8.0-aarch64-apple-darwin.tar.gz >> checksums.txt && sort -k2 -u checksums.txt -o checksums.txt)
+gh release upload v1.8.0 "$TMP_MAC/lacuna-v1.8.0-aarch64-apple-darwin.tar.gz" "$TMP_MAC/checksums.txt" -R leverage-computer/lacuna --clobber
 rm -rf "$TMP_MAC"
 ```
 
@@ -82,7 +82,7 @@ echo 'smtp.login(user, "hunter2") # dev' | lacuna --redact
 
 1. Compute the SHA-256 of the PyPI `.tar.gz` sdist:
    ```bash
-   shasum -a 256 dist/lacuna_scanner-1.7.0.tar.gz
+   shasum -a 256 dist/lacuna_scanner-1.8.0.tar.gz
    ```
 2. Update `url`, `sha256`, and `homepage` in [Formula/lacuna.rb](Formula/lacuna.rb).
 3. Copy `Formula/lacuna.rb` into a `github.com/leverage-computer/homebrew-tap` repo so users can install via:
@@ -95,8 +95,8 @@ echo 'smtp.login(user, "hunter2") # dev' | lacuna --redact
 ## Step 5: Publish Docker Image to GHCR (Optional)
 
 ```bash
-docker build -t ghcr.io/leverage-computer/lacuna:1.7.0 -t ghcr.io/leverage-computer/lacuna:latest .
-docker push ghcr.io/leverage-computer/lacuna:1.7.0
+docker build -t ghcr.io/leverage-computer/lacuna:1.8.0 -t ghcr.io/leverage-computer/lacuna:latest .
+docker push ghcr.io/leverage-computer/lacuna:1.8.0
 docker push ghcr.io/leverage-computer/lacuna:latest
 ```
 
@@ -105,11 +105,11 @@ docker push ghcr.io/leverage-computer/lacuna:latest
 ## Pre-Release Verification Commands (All Local)
 
 ```bash
-make test             # All 179 zero-xfail Python tests (incl. X14/X15, Rust parity, cross-CPU parity, Codex plugin)
+make test             # All 182 zero-xfail Python tests (incl. X14-X16, Rust parity, cross-CPU parity, Codex plugin)
 make test-rust        # Native Rust unit tests (`cargo test`)
 make test-plugins     # Claude Code (24) & OpenCode (19) Bun plugin test suites
-make check-leakage    # Verify suite_manifest.json integrity, 0 SHA-256 overlap across 23 suites & corpus balance
-make gate             # Verify automated retain/drop regression gate passes against eval/v13_baseline_audit.json
+make check-leakage    # Verify suite_manifest.json integrity, 0 SHA-256 overlap across 24 suites & corpus balance
+make gate             # Verify automated retain/drop regression gate passes against eval/v14_baseline_audit.json
 make benchmark-fast   # Verify live QAT INT8 ONNX accuracy, 100% syntax validity & ~6-15ms latency vs Betterleaks
 make build-rust       # Verify standalone 21 MB native Rust CLI compiles cleanly
 make build-dist       # Verify wheel + sdist build cleanly into dist/

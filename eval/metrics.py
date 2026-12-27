@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from typing import Sequence
 
 from eval.gold_benchmark import GoldExample
-from lacuna.taxonomy import DetectedSpan
+from lacuna.taxonomy import DetectedSpan, SPAN_LABELS
 
 
 @dataclass
@@ -38,6 +38,8 @@ class EvalReport:
     span_split_ids: list[str] = field(default_factory=list)
     pair_fail_ids: list[str] = field(default_factory=list)
     category_pair_scores: dict[str, dict[str, float]] = field(default_factory=dict)
+    span_label_accuracy: float | None = None
+    per_label_accuracy: dict[str, float] = field(default_factory=dict)
 
 
 def _spans_overlap(a_start: int, a_end: int, b_start: int, b_end: int, min_iou: float = 0.5) -> bool:
@@ -72,6 +74,10 @@ def evaluate_predictions(
     bucket_totals: dict[str, int] = defaultdict(int)
     lang_tp: dict[str, int] = defaultdict(int)
     lang_pos: dict[str, int] = defaultdict(int)
+    label_matched: dict[str, int] = defaultdict(int)
+    label_correct: dict[str, int] = defaultdict(int)
+    valid_span_labels = set(SPAN_LABELS)
+    distinct_gold_labels: set[str] = set()
 
     # Track 1-to-1 contrastive pairs (IDs ending in `_pos` / `_neg` sharing a base key)
     pair_outcomes: dict[str, dict[str, bool]] = defaultdict(dict)
@@ -141,7 +147,10 @@ def evaluate_predictions(
         if gold_flag and len(ex.spans) == 1 and len(pred_spans) > 1:
             span_split_ids.append(ex.id)
 
-        # 1. Loose IoU >= 0.45 span matching
+        # 1. Loose IoU >= 0.45 span matching (+ multi-class label accuracy tracking)
+        for gs in ex.spans:
+            if gs.label in valid_span_labels:
+                distinct_gold_labels.add(gs.label)
         matched_gold: set[int] = set()
         for ps in pred_spans:
             hit_idx = None
@@ -152,6 +161,11 @@ def evaluate_predictions(
             if hit_idx is not None:
                 matched_gold.add(hit_idx)
                 span_tp += 1
+                gs_hit = ex.spans[hit_idx]
+                if gs_hit.label in valid_span_labels:
+                    label_matched[gs_hit.label] += 1
+                    if ps.label == gs_hit.label:
+                        label_correct[gs_hit.label] += 1
             else:
                 span_fp += 1
         span_fn += len(ex.spans) - len(matched_gold)
@@ -268,6 +282,16 @@ def evaluate_predictions(
         for lang in sorted(lang_pos.keys())
     }
 
+    span_label_accuracy: float | None = None
+    per_label_accuracy: dict[str, float] = {}
+    tot_lbl_matched = sum(label_matched.values())
+    if len(distinct_gold_labels) >= 2 and tot_lbl_matched > 0:
+        span_label_accuracy = round(sum(label_correct.values()) / tot_lbl_matched, 4)
+        per_label_accuracy = {
+            lbl: round(label_correct[lbl] / label_matched[lbl], 4)
+            for lbl in sorted(label_matched.keys())
+        }
+
     return EvalReport(
         name=name,
         total=len(examples),
@@ -295,17 +319,20 @@ def evaluate_predictions(
         span_split_ids=span_split_ids,
         pair_fail_ids=pair_fail_ids,
         category_pair_scores=category_pair_scores,
+        span_label_accuracy=span_label_accuracy,
+        per_label_accuracy=per_label_accuracy,
     )
 
 
 def format_report_summary(r: EvalReport) -> str:
     syn = f" | SyntaxValid: {r.syntax_valid_rate*100:5.1f}%" if r.syntax_valid_rate is not None else ""
     pair = f" | PairAcc: {r.pair_accuracy*100:5.1f}% ({r.pair_total} pairs)" if r.pair_accuracy is not None else ""
+    lbl = f" | LblAcc: {r.span_label_accuracy*100:5.1f}%" if r.span_label_accuracy is not None else ""
     lines = [
         f"=== {r.name} (n={r.total}) ===",
         f"  Prompt Recall: {r.prompt_recall*100:5.1f}% | Precision: {r.prompt_precision*100:5.1f}% | F1: {r.prompt_f1*100:5.1f}%{pair}",
         f"  Benign FPR:    {r.benign_fpr*100:5.1f}% | Hard-Neg FPR: {r.hard_negative_fpr*100:5.1f}%",
-        f"  Span Redact:   IoU-F1 {r.span_f1*100:5.1f}% | Exact-F1 {r.exact_span_f1*100:5.1f}% | ZeroLeak {r.zero_leak_rate*100:5.1f}%{syn}",
+        f"  Span Redact:   IoU-F1 {r.span_f1*100:5.1f}% | Exact-F1 {r.exact_span_f1*100:5.1f}% | ZeroLeak {r.zero_leak_rate*100:5.1f}%{lbl}{syn}",
         f"  Latency:       p50={r.p50_ms:.2f}ms | p95={r.p95_ms:.2f}ms",
         f"  Buckets (Acc): {r.bucket_scores}",
         f"  Lang Recall:   {r.language_recall}",

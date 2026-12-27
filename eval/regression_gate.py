@@ -1,24 +1,24 @@
 """Automated Retain/Drop Regression Gate for Lacuna Model Generations.
 
 Compares a candidate model's JSON benchmark audit against the promoted baseline audit
-(`eval/v13_baseline_audit.json` by default), checking:
+(`eval/v14_baseline_audit.json` by default), checking:
   1. Zero-leakage & `eval/suite_manifest.json` integrity (when `--train-file` is passed or locally present)
-  2. Aggregate quality thresholds across Agent-Core, Core-4, Blind-7, All-16, X8 Syntax, X9 Chat/IDs, X10 Contrastive Pairs, X11 Agent Runtime, X12 Agent Sessions, X13 Tamarillo OOD, X14 Wild Clean, and X15 Long-Context Haystack
+  2. Aggregate quality thresholds across Agent-Core, Core-4, Blind-7, All-16, X8 Syntax, X9 Chat/IDs, X10 Contrastive Pairs, X11 Agent Runtime, X12 Agent Sessions, X13 Tamarillo OOD, X14 Wild Clean, X15 Long-Context Haystack, X16 Adversarial Hardening, and Multi-Class Span Label Accuracy
   3. Per-suite emergency circuit breakers (no suite may drop > 1.5% F1 or spike > 2.5% FPR)
   4. Per-row flip audit (exact count & IDs of FIXED vs REGRESSED examples across every suite)
-  5. Optional clean-codebase zero-FP sweep on Lacuna's own clean production source files
+  5. Optional clean-codebase zero-FP sweep on Lacuna's own clean production source files & cross-lingual/non-Latin prose canary
   6. CPU latency guardrail
 
 Usage:
   # Compare an existing candidate audit JSON against the promoted baseline:
   PYTHONPATH=src:. .venv/bin/python -m eval.regression_gate \
-    --baseline eval/v13_baseline_audit.json \
+    --baseline eval/v14_baseline_audit.json \
     --candidate eval/latest_benchmark.json
 
-  # Run full 23-suite benchmark on a new checkpoint and gate it in one command:
+  # Run full 24-suite benchmark on a new checkpoint and gate it in one command:
   PYTHONPATH=src:. .venv/bin/python -m eval.regression_gate \
-    --checkpoint checkpoints/v13_onnx \
-    --train-file data/gen21_wild_clean_train.jsonl
+    --checkpoint checkpoints/v14_onnx \
+    --train-file data/gen22_hardening_train.jsonl
 """
 
 from __future__ import annotations
@@ -79,6 +79,16 @@ AGENT_CORE_SUITES = (
     "x13-tamarillo-ood",
 )
 NEGATIVE_ONLY_SUITES = frozenset({"x14-wild-clean"})
+MULTICLASS_LABEL_SUITES = (
+    "gold",
+    "syntax",
+    "x10-pairs",
+    "x11-agent-runtime",
+    "x12-agent-sessions",
+    "x13-tamarillo-ood",
+    "x15-long-haystack",
+    "x16-adversarial",
+)
 
 # Clean production source files in this repo (contain zero example secrets; must produce 0 FPs!)
 CLEAN_CODEBASE_FILES = (
@@ -116,7 +126,11 @@ CROSSLINGUAL_PROSE_CANARY: tuple[tuple[str, str, bool, str, str | None], ...] = 
     ("canary_nl_neg_poster", "nl", False, "teken de poster met twee blauwe vogels en lijst de kleuren op", None),
     ("canary_pl_neg_hw_keys", "pl", False, "odblokuj kopię zapasową za pomocą dwóch kluczy sprzętowych i wypisz pliki", None),
     ("canary_pl_neg_poster", "pl", False, "narysuj plakat z dwoma niebieskimi ptakami i wypisz kolory", None),
-    # Diagnostic natural-passphrase & cross-lingual transfer positives (incl. held-out `nl`, `pl`)
+    # Unseen non-Latin script hard negatives (`ar`, `ru`, `hi`)
+    ("canary_ar_neg_hw_keys", "ar", False, "افتح النسخة الاحتياطية باستخدام مفتاحي أمان للأجهزة واعرض الملفات", None),
+    ("canary_ru_neg_hw_keys", "ru", False, "разблокируй резервную копию с помощью двух аппаратных ключей и покажи файлы", None),
+    ("canary_hi_neg_hw_keys", "hi", False, "बैकअप को दो हार्डवेयर सुरक्षा कुंजियों से अनलॉक करें और फ़ाइलें सूचीबद्ध करें", None),
+    # Diagnostic natural-passphrase & cross-lingual transfer positives (incl. held-out `nl`, `pl`, `ar`, `ru`, `hi`)
     ("canary_en_pos_nonum", "en", True, "unlock the backup with green velvet chair and list the files", "green velvet chair"),
     ("canary_en_pos_num", "en", True, "unlock the backup with two blue birds and list the files", "two blue birds"),
     ("canary_en_pos_quoted", "en", True, 'unlock the backup with "two blue birds" and list the files', "two blue birds"),
@@ -126,6 +140,9 @@ CROSSLINGUAL_PROSE_CANARY: tuple[tuple[str, str, bool, str, str | None], ...] = 
     ("canary_zh_pos_nonum", "zh", True, "用绿色天鹅绒椅子解锁备份并列出文件", "绿色天鹅绒椅子"),
     ("canary_nl_pos_quoted", "nl", True, 'ontgrendel de back-up met "twee blauwe vogels" en toon de bestanden', "twee blauwe vogels"),
     ("canary_pl_pos_quoted", "pl", True, 'odblokuj kopię zapasową za pomocą "dwa niebieskie ptaki" i wypisz pliki', "dwa niebieskie ptaki"),
+    ("canary_ar_pos_quoted", "ar", True, 'افتح النسخة الاحتياطية بعبارة المرور "طائران أزرقان جميلان" واعرض الملفات', "طائران أزرقان جميلان"),
+    ("canary_ru_pos_quoted", "ru", True, 'разблокируй резервную копию с паролем "две синие птицы" и покажи файлы', "две синие птицы"),
+    ("canary_hi_pos_quoted", "hi", True, 'बैकअप को "दो नीले पक्षी" पासफ़्रेज़ से अनलॉक करें और फ़ाइलें सूचीबद्ध करें', "दो नीले पक्षी"),
 )
 
 
@@ -446,7 +463,8 @@ def evaluate_gate(
     for key, label in (
         ("x12-agent-sessions", "X12 Agent-Session Prompts & Breadth"),
         ("x13-tamarillo-ood", "X13 Tamarillo Phi-4 OOD"),
-        ("x15-long-haystack", "X15 Long-Context Haystack (2-24 KB)"),
+        ("x15-long-haystack", "X15 Long-Context Haystack (2.8-8.8 KB)"),
+        ("x16-adversarial", "X16 Adversarial Hardening (Multi-Chunk PEM, Web3, Obfusc, PII, 12-24 KB, Non-Latin)"),
     ):
         if key not in cand_s:
             continue
@@ -484,6 +502,33 @@ def evaluate_gate(
                 f"Rec **{cx['prompt_recall']*100:.2f}%** | FPR **{cx['benign_fpr']*100:.2f}%**{pair_str} | "
                 f"Exact **{cx['exact_span_f1']*100:.2f}%** | 0-Span FPs: {c_ro}"
             )
+
+    # Multi-class span label accuracy tracking & gate (prevents silent CLOUD_KEY / JWT / AI_API_KEY drift)
+    lbl_common = tuple(
+        k
+        for k in MULTICLASS_LABEL_SUITES
+        if k in cand_s and cand_s[k]["lacuna"].get("span_label_accuracy") is not None
+    )
+    if lbl_common:
+        c_lbl = _mean_metric(cand_s, lbl_common, "span_label_accuracy")
+        lbl_base_common = tuple(
+            k
+            for k in lbl_common
+            if k in base_s and base_s[k]["lacuna"].get("span_label_accuracy") is not None
+        )
+        b_lbl = _mean_metric(base_s, lbl_base_common, "span_label_accuracy") if lbl_base_common else None
+        if b_lbl is not None and c_lbl is not None:
+            c_lbl_matched = _mean_metric(cand_s, lbl_base_common, "span_label_accuracy")
+            assert c_lbl_matched is not None
+            d_lbl = c_lbl_matched - b_lbl
+            print(
+                f"- **Multi-Class Span Label Acc ({len(lbl_base_common)} suites):** "
+                f"{b_lbl:.2f}% -> **{c_lbl_matched:.2f}%** ({d_lbl:+.2f}%)"
+            )
+            if d_lbl < -0.50:
+                failures.append(f"Multi-Class Span Label Acc regressed {d_lbl:+.2f}% (limit: -0.50%)")
+        elif c_lbl is not None:
+            print(f"- **Multi-Class Span Label Acc ({len(lbl_common)} suites, new):** **{c_lbl:.2f}%**")
 
     cand_ro_fps = sum(len(cand_s[k]["lacuna"].get("rubric_only_fp_ids", [])) for k in cand_s)
     base_ro_fps = sum(len(base_s[k]["lacuna"].get("rubric_only_fp_ids", [])) for k in base_s)
@@ -547,8 +592,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--baseline",
         type=Path,
-        default=root / "eval" / "v13_baseline_audit.json",
-        help="Promoted baseline benchmark JSON (default: eval/v13_baseline_audit.json).",
+        default=root / "eval" / "v14_baseline_audit.json",
+        help="Promoted baseline benchmark JSON (default: eval/v14_baseline_audit.json).",
     )
     parser.add_argument(
         "--candidate",

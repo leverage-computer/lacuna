@@ -85,6 +85,10 @@
       "rows": 200,
       "sha256": "da54083e3e3937ae297af442b1391efa7ca26badcaa992bd6c93903f26354c46"
     },
+    "x16_adversarial_hardening.jsonl": {
+      "rows": 300,
+      "sha256": "82bf42989c9e3c970c12baed8eaf9cd70b3291700e55d712b5043e24a2842c22"
+    },
     "x9_chat_ids_regression.jsonl": {
       "rows": 270,
       "sha256": "615e738644a87617c13fded8fa9716ef186eb31cc6f02eebfe06bf1776969f14"

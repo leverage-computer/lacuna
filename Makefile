@@ -1,5 +1,5 @@
 export PATH := $(HOME)/.local/bin:$(HOME)/.bun/bin:/opt/homebrew/bin:$(PATH)
-.PHONY: install install-train export-onnx build-rust build-dist test test-rust test-plugins test-syntax benchmark-fast benchmark-agent benchmark-syntax benchmark-blind benchmark-x9 benchmark-x10 benchmark-x11 benchmark-x12 benchmark-x13 benchmark-x14 benchmark-x15 benchmark gate gate-run check-leakage docker-build
+.PHONY: install install-train export-onnx build-rust build-dist test test-rust test-plugins test-syntax benchmark-fast benchmark-agent benchmark-syntax benchmark-blind benchmark-x9 benchmark-x10 benchmark-x11 benchmark-x12 benchmark-x13 benchmark-x14 benchmark-x15 benchmark-x16 benchmark gate gate-run check-leakage docker-build
 
 PYTHON := .venv/bin/python
 LACUNA := .venv/bin/lacuna
@@ -72,16 +72,19 @@ benchmark-x14:
 benchmark-x15:
 	$(LACUNA) benchmark --suites x15
 
+benchmark-x16:
+	$(LACUNA) benchmark --suites x16
+
 benchmark:
 	$(LACUNA) benchmark --suites all --compare betterleaks,gitleaks --json-out eval/latest_benchmark.json
 
-# Compare eval/latest_benchmark.json against promoted baseline (eval/v13_baseline_audit.json)
+# Compare eval/latest_benchmark.json against promoted baseline (eval/v14_baseline_audit.json)
 gate:
-	PYTHONPATH=src:. $(PYTHON) -m eval.regression_gate --baseline eval/v13_baseline_audit.json --candidate eval/latest_benchmark.json
+	PYTHONPATH=src:. $(PYTHON) -m eval.regression_gate --baseline eval/v14_baseline_audit.json --candidate eval/latest_benchmark.json
 
-# Run full 23-suite benchmark on the active checkpoint and gate it against promoted baseline
+# Run full 24-suite benchmark on the active checkpoint and gate it against promoted baseline
 gate-run:
-	PYTHONPATH=src:. $(PYTHON) -m eval.regression_gate --baseline eval/v13_baseline_audit.json --run
+	PYTHONPATH=src:. $(PYTHON) -m eval.regression_gate --baseline eval/v14_baseline_audit.json --run
 
 check-leakage:
 	$(LACUNA) benchmark --check-leakage

@@ -11,9 +11,9 @@
 #   --repo <owner/repo>       GitHub repo hosting releases      (env: LACUNA_REPO)
 #   --version <vX.Y.Z|latest> Release tag to install            (env: LACUNA_VERSION, default: latest)
 #   --install-dir <dir>       Binary install directory          (env: LACUNA_INSTALL_DIR, default: ~/.local/bin)
-#   --model-dir <dir>         ONNX model cache directory        (env: LACUNA_MODEL_DIR, default: ~/.cache/lacuna/v13_onnx)
+#   --model-dir <dir>         ONNX model cache directory        (env: LACUNA_MODEL_DIR, default: ~/.cache/lacuna/v14_onnx)
 #   --hf-repo <org/repo>      Hugging Face model repo           (env: LACUNA_HF_REPO, default: leverage-computer/lacuna)
-#   --hf-rev <rev>            Pinned Hugging Face revision/tag  (env: LACUNA_HF_REVISION, default: v13 pinned SHA)
+#   --hf-rev <rev>            Pinned Hugging Face revision/tag  (env: LACUNA_HF_REVISION, default: v14 pinned SHA)
 #   --no-model                Install binary only (skip ~308 MB model download)
 #   --force-model             Re-download model weights even if already cached
 #   --uninstall               Remove installed binary and cached model bundle
@@ -27,10 +27,10 @@ REPO="${LACUNA_REPO:-leverage-computer/lacuna}"
 VERSION="${LACUNA_VERSION:-latest}"
 INSTALL_DIR="${LACUNA_INSTALL_DIR:-${HOME}/.local/bin}"
 XDG_CACHE_BASE="${XDG_CACHE_HOME:-${HOME}/.cache}"
-MODEL_DIR="${LACUNA_MODEL_DIR:-${XDG_CACHE_BASE}/lacuna/v13_onnx}"
+MODEL_DIR="${LACUNA_MODEL_DIR:-${XDG_CACHE_BASE}/lacuna/v14_onnx}"
 DEFAULT_HF_REPO="leverage-computer/lacuna"
-DEFAULT_HF_REV="7261d03f7e7873959b244c360c7df912ebafbbb2"
-DEFAULT_MODEL_INT8_SHA256="1772929741f98b386866af78bb9d4d406f90739b5f5c931c56fdc576f914a271"
+DEFAULT_HF_REV="06f05e76cd805e31ee0a99453dd51bf47ad55ebe"
+DEFAULT_MODEL_INT8_SHA256="bd64388e2a0861586efab329a1cd58c04dd27a6c0264f1989a59c1926673bc76"
 HF_REPO="${LACUNA_HF_REPO:-${DEFAULT_HF_REPO}}"
 HF_REV="${LACUNA_HF_REVISION:-${DEFAULT_HF_REV}}"
 INSTALL_MODEL="1"
@@ -53,9 +53,9 @@ Options (CLI flags or environment variables):
   --repo <owner/repo>       GitHub repo hosting releases      (env: LACUNA_REPO)
   --version <vX.Y.Z|latest> Release tag to install            (env: LACUNA_VERSION, default: latest)
   --install-dir <dir>       Binary install directory          (env: LACUNA_INSTALL_DIR, default: ~/.local/bin)
-  --model-dir <dir>         ONNX model cache directory        (env: LACUNA_MODEL_DIR, default: ~/.cache/lacuna/v13_onnx)
+  --model-dir <dir>         ONNX model cache directory        (env: LACUNA_MODEL_DIR, default: ~/.cache/lacuna/v14_onnx)
   --hf-repo <org/repo>      Hugging Face model repo           (env: LACUNA_HF_REPO, default: leverage-computer/lacuna)
-  --hf-rev <rev>            Pinned Hugging Face revision/tag  (env: LACUNA_HF_REVISION, default: v13 pinned SHA)
+  --hf-rev <rev>            Pinned Hugging Face revision/tag  (env: LACUNA_HF_REVISION, default: v14 pinned SHA)
   --no-model                Install binary only (skip ~308 MB model download)
   --force-model             Re-download model weights even if already cached
   --uninstall               Remove installed binary and cached model bundle
@@ -285,7 +285,7 @@ chmod 755 "${INSTALL_DIR}/lacuna.tmp"
 mv -f "${INSTALL_DIR}/lacuna.tmp" "${INSTALL_DIR}/lacuna"
 log "Installed binary -> ${INSTALL_DIR}/lacuna"
 
-# Install v13 outlier-safe QAT INT8 ONNX model bundle (~308 MB, mmBERT-base) from Hugging Face Hub unless --no-model was passed
+# Install v14 outlier-safe QAT INT8 ONNX model bundle (~308 MB, mmBERT-base) from Hugging Face Hub unless --no-model was passed
 if [ "$INSTALL_MODEL" = "1" ]; then
     if [ "$FORCE_MODEL" != "1" ] && [ -f "${MODEL_DIR}/model_int8.onnx" ] && [ -f "${MODEL_DIR}/crf_params.json" ] && [ -f "${MODEL_DIR}/tokenizer.json" ]; then
         log "Model bundle already present at ${MODEL_DIR} (skipping download; pass --force-model to refresh)."
@@ -295,7 +295,7 @@ if [ "$INSTALL_MODEL" = "1" ]; then
         HF_STAGE="${TMP_DIR}/hf-model"
         mkdir -p "$HF_STAGE"
         HF_BASE="https://huggingface.co/${HF_REPO}/resolve/${HF_REV}"
-        log "Downloading v13 ONNX model bundle (~308 MB) from Hugging Face (${HF_REPO}@${HF_REV})..."
+        log "Downloading v14 ONNX model bundle (~308 MB) from Hugging Face (${HF_REPO}@${HF_REV})..."
         for fname in config.json crf_params.json crf_params.npz tokenizer_config.json tokenizer.json model_int8.onnx; do
             if [ "$fname" = "model_int8.onnx" ] || [ "$fname" = "tokenizer.json" ]; then
                 log "  -> ${fname}"

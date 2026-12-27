@@ -125,6 +125,33 @@ fn test_merge_overlapping_spans_prefers_severity_then_confidence() {
 }
 
 #[test]
+fn test_merge_overlapping_spans_unions_same_label_across_window_seams() {
+    let full = "-----BEGIN RSA PRIVATE KEY-----\nAAAA1111BBBB2222CCCC3333DDDD4444\n-----END RSA PRIVATE KEY-----";
+    let spans = vec![
+        DetectedSpan {
+            start: 0,
+            end: 56,
+            label: "PRIVATE_KEY_MATERIAL".to_string(),
+            text: full[0..56].to_string(),
+            confidence: 0.96,
+        },
+        DetectedSpan {
+            start: 40,
+            end: full.len(),
+            label: "PRIVATE_KEY_MATERIAL".to_string(),
+            text: full[40..].to_string(),
+            confidence: 0.91,
+        },
+    ];
+    let merged = merge_overlapping_spans_with_text(spans, Some(full));
+    assert_eq!(merged.len(), 1);
+    assert_eq!(merged[0].start, 0);
+    assert_eq!(merged[0].end, full.len());
+    assert_eq!(merged[0].text, full);
+    assert!((merged[0].confidence - 0.96).abs() < 1e-6);
+}
+
+#[test]
 fn test_apply_redaction_and_utf8_char_offset_findings() {
     let text = "🔐 パスワード=hunter2 と hunter2 と secret9";
     let s1 = text.find("hunter2").unwrap();

@@ -117,6 +117,15 @@ def _load_x15_long_haystack(root: Path) -> list[GoldExample]:
     return load_gold_benchmark(path)
 
 
+def _load_x16_adversarial(root: Path) -> list[GoldExample]:
+    path = root / "eval" / "x16_adversarial_hardening.jsonl"
+    if not path.exists():
+        from eval.build_x16_adversarial_hardening import build_and_save_x16
+
+        build_and_save_x16(root=root, update_manifest=False)
+    return load_gold_benchmark(path)
+
+
 # Declarative registry: add a new suite in 1 line here!
 # Tuple: (description, loader, exclude_pii_spans)
 SUITE_REGISTRY: dict[str, tuple[str, Callable[[Path], list[GoldExample]], bool]] = {
@@ -231,18 +240,23 @@ SUITE_REGISTRY: dict[str, tuple[str, Callable[[Path], list[GoldExample]], bool]]
         False,
     ),
     "x15-long-haystack": (
-        "Locked X15: Long-Context Needle-in-a-Haystack Agent Suite (100 matched 2 KB – 24 KB pairs, seams + 10 languages)",
+        "Locked X15: Long-Context Needle-in-a-Haystack Agent Suite (100 matched 2.8 KB – 8.8 KB pairs, seams + 10 languages)",
         _load_x15_long_haystack,
+        False,
+    ),
+    "x16-adversarial": (
+        "Locked X16: Adversarial Hardening (150 matched pairs: Multi-Chunk PEM, Web3/BIP-39, Obfuscation, Modern Infra, Noisy PII, 12-22 KB & Non-Latin)",
+        _load_x16_adversarial,
         False,
     ),
 }
 
 PRESETS: dict[str, list[str]] = {
-    "fast": ["creddata", "edges", "agentic", "syntax", "x9-chat-ids", "x10-pairs", "x11-agent-runtime", "x12-agent-sessions"],
-    "agent": ["agentic", "syntax", "x9-chat-ids", "x10-pairs", "x11-agent-runtime", "x12-agent-sessions", "x13-tamarillo-ood", "x14-wild-clean", "x15-long-haystack", "x5-creddetx", "x2-arthur", "creddata", "x6-egemma-sec", "x7-lookalikes"],
-    "core": ["creddata", "edges", "agentic", "public", "gold", "stress", "syntax", "x9-chat-ids", "x10-pairs", "x11-agent-runtime", "x12-agent-sessions"],
+    "fast": ["creddata", "edges", "agentic", "syntax", "x9-chat-ids", "x10-pairs", "x11-agent-runtime", "x12-agent-sessions", "x16-adversarial"],
+    "agent": ["agentic", "syntax", "x9-chat-ids", "x10-pairs", "x11-agent-runtime", "x12-agent-sessions", "x13-tamarillo-ood", "x14-wild-clean", "x15-long-haystack", "x16-adversarial", "x5-creddetx", "x2-arthur", "creddata", "x6-egemma-sec", "x7-lookalikes"],
+    "core": ["creddata", "edges", "agentic", "public", "gold", "stress", "syntax", "x9-chat-ids", "x10-pairs", "x11-agent-runtime", "x12-agent-sessions", "x16-adversarial"],
     "blind": ["x1-kingfisher", "x2-arthur", "x3-yelp", "x4-umd-pci", "x5-creddetx", "x6-egemma-sec", "x7-lookalikes", "x13-tamarillo-ood"],
-    "real": ["creddata", "edges", "agentic", "syntax", "x9-chat-ids", "x10-pairs", "x11-agent-runtime", "x12-agent-sessions", "x13-tamarillo-ood", "x14-wild-clean", "x15-long-haystack", "public", "gold", "stress", "x5-creddetx", "x6-egemma-sec", "x7-lookalikes"],
+    "real": ["creddata", "edges", "agentic", "syntax", "x9-chat-ids", "x10-pairs", "x11-agent-runtime", "x12-agent-sessions", "x13-tamarillo-ood", "x14-wild-clean", "x15-long-haystack", "x16-adversarial", "public", "gold", "stress", "x5-creddetx", "x6-egemma-sec", "x7-lookalikes"],
     "x9": ["x9-chat-ids"],
     "x10": ["x10-pairs"],
     "x11": ["x11-agent-runtime"],
@@ -250,6 +264,7 @@ PRESETS: dict[str, list[str]] = {
     "x13": ["x13-tamarillo-ood"],
     "x14": ["x14-wild-clean"],
     "x15": ["x15-long-haystack"],
+    "x16": ["x16-adversarial"],
     "all": list(SUITE_REGISTRY.keys()),
 }
 
@@ -276,6 +291,7 @@ LOCKED_EVAL_FILES: tuple[str, ...] = (
     "blind_x13_tamarillo_ood.jsonl",
     "x14_wild_clean.jsonl",
     "x15_long_haystack.jsonl",
+    "x16_adversarial_hardening.jsonl",
 )
 
 
@@ -312,6 +328,8 @@ def check_zero_leakage(root: Path, train_file: Path | None = None) -> int:
             print(f"[Manifest Audit] Verified SHA-256 integrity of local suites against {manifest_path.name}.")
 
     default_candidates = [
+        root / "data" / "gen22_hardening_train.jsonl",
+        root / "data" / "gen21_wild_clean_train.jsonl",
         root / "data" / "gen20_agent_v11_train.jsonl",
         root / "data" / "gen19_agent_train.jsonl",
         root / "data" / "gen18_context_train.jsonl",
@@ -543,6 +561,8 @@ def run_cli(argv: list[str] | None = None) -> dict[str, Any]:
                     extra_str = f"Pair {rep.pair_accuracy*100:.1f}%"
                 else:
                     extra_str = "—"
+                if rep.span_label_accuracy is not None:
+                    extra_str = f"{extra_str} / Lbl {rep.span_label_accuracy*100:.1f}%" if extra_str != "—" else f"Lbl {rep.span_label_accuracy*100:.1f}%"
                 print(
                     f"| `{sname}` ({len(data)}) | {label} | {rep.prompt_recall*100:.1f}% | "
                     f"{rep.prompt_precision*100:.1f}% | **{rep.prompt_f1*100:.1f}%** | "

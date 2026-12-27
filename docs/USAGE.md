@@ -5,7 +5,7 @@ Lacuna is built to run **before** anything enters an AI agent session or leaves 
 ## Installation
 
 ### 1. Prebuilt Standalone Binary Installer (macOS & Linux — Zero Python)
-Installs the native `lacuna` binary (`~21 MB`) into `~/.local/bin` and downloads the `308.1 MB` v13 `mmBERT-base` outlier-safe QAT INT8 ONNX model bundle from Hugging Face ([`leverage-computer/lacuna`](https://huggingface.co/leverage-computer/lacuna), pinned `v13` revision) into `~/.cache/lacuna/v13_onnx` with SHA-256 verification:
+Installs the native `lacuna` binary (`~21 MB`) into `~/.local/bin` and downloads the `308.1 MB` v14 `mmBERT-base` outlier-safe QAT INT8 ONNX model bundle from Hugging Face ([`leverage-computer/lacuna`](https://huggingface.co/leverage-computer/lacuna), pinned `v14` revision) into `~/.cache/lacuna/v14_onnx` with SHA-256 verification:
 ```bash
 curl -fsSL https://raw.githubusercontent.com/leverage-computer/lacuna/main/install.sh | sh
 ```
@@ -15,7 +15,7 @@ Common installer flags:
 ```bash
 # Pin an exact release tag and install system-wide
 curl -fsSL https://raw.githubusercontent.com/leverage-computer/lacuna/main/install.sh | \
-  sh -s -- --version v1.7.0 --install-dir /usr/local/bin
+  sh -s -- --version v1.8.0 --install-dir /usr/local/bin
 
 # Install binary only (manage model weights separately via LACUNA_MODEL_DIR)
 curl -fsSL https://raw.githubusercontent.com/leverage-computer/lacuna/main/install.sh | \
@@ -162,7 +162,7 @@ blocked = guard.scan(original, PolicyConfig(mode=ActionMode.BLOCK))
 assert blocked.action == "block"
 ```
 
-> **Optional Git `pre-commit` Hook:** Lacuna’s focus is pre-inference agent guarding rather than whole-repo commit scanning, though [.pre-commit-hooks.yaml](../.pre-commit-hooks.yaml) remains available if you also want a local `pre-commit` check (`rev: v1.7.0`).
+> **Optional Git `pre-commit` Hook:** Lacuna’s focus is pre-inference agent guarding rather than whole-repo commit scanning, though [.pre-commit-hooks.yaml](../.pre-commit-hooks.yaml) remains available if you also want a local `pre-commit` check (`rev: v1.8.0`).
 
 ---
 
@@ -174,14 +174,14 @@ Both `lacuna` (Python) and `lacuna` (native Rust) support the same Unix-pipeable
 | :--- | :--- | :---: |
 | `echo '...' \| lacuna` | **Default fail-fast check:** exits immediately if any secret is found (SHA-256 alert to `stderr`, empty `stdout`). Passes clean text to `stdout`. | `0` clean / `1` secret found |
 | `lacuna -q file1.py file2.env` | **Quiet fail-fast check:** stops on the first secret across inputs without printing clean contents. | `0` clean / `1` secret found |
-| `cat huge.log \| lacuna --redact` | **Pipeable redaction (`-r`):** automatically uses overlapping sliding windows on large files (`>512` tokens) and prints surgically redacted text (`<REDACTED_LABEL_N>`) to `stdout`. | `0` |
+| `cat huge.log \| lacuna --redact` | **Pipeable redaction (`-r`):** automatically uses overlapping sliding windows with pure-neural boundary-carry on large files (`>512` tokens) and prints surgically redacted text (`<REDACTED_LABEL_N>`) to `stdout`. Fails closed (exits `1`, blocks instead of passing unredacted text) if a secret triggers via high-confidence 0-span rubric-only fallback (`>= 0.75`). | `0` (`1` on 0-span fail-closed block) |
 | `echo '...' \| lacuna -r --json` | **Structured JSON output:** returns `action`, `sanitized_text`, `latency_ms`, and SHA-256 `findings` (never raw secrets). | `0` (or `1` if blocked without `-r`) |
 | `lacuna -t "inline text" -r` | Scan an inline string directly instead of stdin/files. | `0` |
 | `lacuna --context '$ uuidgen' -r` | Attach an optional 1-line shell command header for short single-window shell stdout (body-only offsets; automatic bare fallback prevents header bleed). | `0` / `1` |
 | `lacuna --serve` | **Persistent warm NDJSON worker:** loads ONNX Runtime once, emits `{"ready":true,"version":"..."}`, and serves `{"id":1,"text":"...","mode":"redact"\|"block","context":"$ ..."}` requests over stdin/stdout in `~6–15 ms` until EOF (used by the native Claude Code, Codex, and OpenCode plugins and custom harnesses). | `0` |
 | `lacuna --onnx-file model.onnx` | Use exact FP32 ONNX weights (`1,179 MB`) instead of default `308.1 MB` QAT INT8. | `0` / `1` |
 | `lacuna --backend torch --device mps` | Use optional PyTorch GPU/MPS backend (requires `lacuna-scanner[torch]`). | `0` / `1` |
-| `lacuna download` | Pre-download SHA-256-verified ONNX + CRF bundle from Hugging Face (`leverage-computer/lacuna`, pinned `v13` revision; pass `--variant fp32` for exact FP32 weights) into `~/.cache/lacuna/v13_onnx`. | `0` |
+| `lacuna download` | Pre-download SHA-256-verified ONNX + CRF bundle from Hugging Face (`leverage-computer/lacuna`, pinned `v14` revision; pass `--variant fp32` for exact FP32 weights) into `~/.cache/lacuna/v14_onnx`. | `0` |
 | `lacuna benchmark --suites fast --compare betterleaks,gitleaks` | Run reproducible benchmarks against static scanners. | `0` |
 
 ---
@@ -192,7 +192,7 @@ On first load, Lacuna automatically writes a pre-optimized FlatBuffers `.ort` gr
 
 | Variable | Effect |
 | :--- | :--- |
-| `LACUNA_MODEL_DIR` | Override the model bundle directory (default: `~/.cache/lacuna/v13_onnx`). |
+| `LACUNA_MODEL_DIR` | Override the model bundle directory (default: `~/.cache/lacuna/v14_onnx`). |
 | `LACUNA_ONNX_FILE` | Override the ONNX filename (`model_int8.onnx` or `model.onnx`). |
 | `LACUNA_HF_REPO` / `LACUNA_HF_REVISION` | Override the Hugging Face Hub repo or pinned revision SHA for auto-download. |
 | `LACUNA_CACHE_DIR` | Override the derived runtime cache directory (default: `${XDG_CACHE_HOME:-~/.cache}/lacuna/runtime_cache`). |

@@ -250,23 +250,23 @@ fn resolve_model_dir(explicit: Option<&Path>) -> Result<PathBuf, String> {
         }
     }
     if let Ok(cwd) = env::current_dir() {
-        cands.push(cwd.join("checkpoints").join("v13_onnx"));
+        cands.push(cwd.join("checkpoints").join("v14_onnx"));
     }
     if let Ok(exe) = env::current_exe() {
         if let Some(bin_dir) = exe.parent() {
             if let Some(prefix) = bin_dir.parent() {
-                cands.push(prefix.join("share").join("lacuna").join("v13_onnx"));
+                cands.push(prefix.join("share").join("lacuna").join("v14_onnx"));
             }
         }
         if let Some(root) = exe.parent().and_then(|p| p.parent()).and_then(|p| p.parent()).and_then(|p| p.parent()) {
-            cands.push(root.join("checkpoints").join("v13_onnx"));
+            cands.push(root.join("checkpoints").join("v14_onnx"));
         }
     }
     if let Ok(home) = env::var("HOME") {
         let base = env::var("XDG_CACHE_HOME")
             .map(PathBuf::from)
             .unwrap_or_else(|_| PathBuf::from(home).join(".cache"));
-        cands.push(base.join("lacuna").join("v13_onnx"));
+        cands.push(base.join("lacuna").join("v14_onnx"));
     }
 
     for c in &cands {
@@ -1224,6 +1224,32 @@ impl RustOnnxCrfEngine {
         Some((body_spans, rubric))
     }
 
+    fn make_carry_prefix(chunk: &str, sp: &DetectedSpan) -> String {
+        let line_start = chunk[..sp.start].rfind('\n').map(|i| i + 1).unwrap_or(0);
+        let nl_after = chunk[sp.start..].find('\n').map(|i| sp.start + i);
+        let floor_char = |s: &str, max_chars: usize| -> usize {
+            match s.char_indices().nth(max_chars) {
+                Some((b, _)) => b,
+                None => s.len(),
+            }
+        };
+        if let Some(nl_b) = nl_after {
+            let cap_b = line_start + floor_char(&chunk[line_start..], 96);
+            let end_b = nl_b.min(cap_b);
+            let trimmed = chunk[line_start..end_b].trim_end_matches(&['\r', '\n'][..]);
+            return format!("{trimmed}\n");
+        }
+        let line_chars_to_sp = chunk[line_start..sp.start].chars().count();
+        let prefix_end = if line_chars_to_sp < 64 {
+            let cap = sp.start + floor_char(&chunk[sp.start..], 36);
+            sp.end.min(cap)
+        } else {
+            let cap = line_start + floor_char(&chunk[line_start..], 96);
+            sp.end.min(sp.start.max(cap))
+        };
+        chunk[line_start..prefix_end].to_string()
+    }
+
     fn is_chunk_hit(spans: &[DetectedSpan], rubric: &[f32; 4]) -> bool {
         rubric[0] >= MIN_RUBRIC_ONLY_PROB
             || spans.iter().any(|s| s.confidence >= MIN_SPAN_CONFIDENCE)
@@ -1255,11 +1281,12 @@ impl RustOnnxCrfEngine {
                     if let Some((body_spans, body_rub)) =
                         Self::strip_context_prefix(text, prefix.len(), c_spans, c_rub)
                     {
-                        let merged = merge_overlapping_spans(
+                        let merged = merge_overlapping_spans_with_text(
                             body_spans
                                 .into_iter()
                                 .filter(|s| s.confidence >= MIN_SPAN_CONFIDENCE)
                                 .collect(),
+                            Some(text),
                         );
                         let elapsed_ms =
                             (t0.elapsed().as_secs_f64() * 1000.0 * 100.0).round() / 100.0;
@@ -1473,12 +1500,83 @@ impl RustOnnxCrfEngine {
                 res
             };
 
+            let mut chunk_results = chunk_results;
             let final_hit = earliest_hit.load(Ordering::Acquire);
             let keep_limit = if fail_fast && final_hit < n_chunks {
                 (final_hit + 2).min(n_chunks)
             } else {
                 n_chunks
             };
+
+            // Post-scan pure-neural boundary-carry refinement (REDACT mode only, mirrors Python exactly)
+            if !fail_fast && keep_limit > 1 {
+                let mut carry_prefix: Option<String> = None;
+                for idx in 0..keep_limit {
+                    let ch = windows[idx].1;
+                    let (mut c_spans, mut c_rub) = chunk_results[idx]
+                        .take()
+                        .ok_or_else(|| format!("Missing chunk result at index {idx}"))?;
+                    if let Some(ref cp) = carry_prefix {
+                        let mut comb = String::with_capacity(cp.len() + ch.len());
+                        comb.push_str(cp);
+                        comb.push_str(ch);
+                        let c_enc = self.tokenizer.encode(&comb)?;
+                        let (r_spans, r_rub) = self.scan_single_window(
+                            &comb,
+                            &c_enc.ids,
+                            &c_enc.attention_mask,
+                            &c_enc.offsets,
+                        )?;
+                        let plen = cp.len();
+                        let mut body_spans: Vec<DetectedSpan> = Vec::new();
+                        for sp in r_spans {
+                            if sp.end <= plen {
+                                continue;
+                            }
+                            let bs = sp.start.saturating_sub(plen);
+                            let be = (sp.end - plen).min(ch.len());
+                            if be > bs && ch.is_char_boundary(bs) && ch.is_char_boundary(be) {
+                                body_spans.push(DetectedSpan {
+                                    start: bs,
+                                    end: be,
+                                    label: sp.label,
+                                    text: ch[bs..be].to_string(),
+                                    confidence: sp.confidence,
+                                });
+                            }
+                        }
+                        if !body_spans.is_empty() {
+                            c_spans.extend(body_spans);
+                            c_rub[0] = c_rub[0].max(r_rub[0]);
+                            c_rub[1] = c_rub[1].min(r_rub[1]);
+                            c_rub[2] = c_rub[2].max(r_rub[2]);
+                            c_rub[3] = c_rub[3].max(r_rub[3]);
+                        }
+                    }
+                    let rtrimmed = ch.trim_end_matches(&['\r', '\n'][..]);
+                    let rlen = rtrimmed.len();
+                    let best_trunc = c_spans
+                        .iter()
+                        .filter(|sp| {
+                            sp.confidence >= MIN_SPAN_CONFIDENCE
+                                && rlen >= 2
+                                && sp.end >= rlen.saturating_sub(2)
+                        })
+                        .max_by_key(|sp| sp.end.saturating_sub(sp.start));
+                    if let Some(sp0) = best_trunc {
+                        if idx + 1 < keep_limit {
+                            if carry_prefix.is_none() {
+                                carry_prefix = Some(Self::make_carry_prefix(ch, sp0));
+                            }
+                        } else {
+                            carry_prefix = None;
+                        }
+                    } else {
+                        carry_prefix = None;
+                    }
+                    chunk_results[idx] = Some((c_spans, c_rub));
+                }
+            }
 
             let mut all_spans = Vec::new();
             let mut agg = [0.0f32, 1.0f32, 0.0f32, 0.0f32];
@@ -1506,22 +1604,69 @@ impl RustOnnxCrfEngine {
             (all_spans, agg)
         };
 
-        let merged = merge_overlapping_spans(
+        let merged = merge_overlapping_spans_with_text(
             raw_spans
                 .into_iter()
                 .filter(|s| s.confidence >= MIN_SPAN_CONFIDENCE)
                 .collect(),
+            Some(text),
         );
         let elapsed_ms = (t0.elapsed().as_secs_f64() * 1000.0 * 100.0).round() / 100.0;
         Ok((merged, rubric, elapsed_ms))
     }
 }
 
-fn merge_overlapping_spans(mut spans: Vec<DetectedSpan>) -> Vec<DetectedSpan> {
-    if spans.is_empty() {
-        return spans;
+#[cfg(test)]
+fn merge_overlapping_spans(spans: Vec<DetectedSpan>) -> Vec<DetectedSpan> {
+    merge_overlapping_spans_with_text(spans, None)
+}
+
+fn merge_overlapping_spans_with_text(
+    spans: Vec<DetectedSpan>,
+    text: Option<&str>,
+) -> Vec<DetectedSpan> {
+    let mut valid: Vec<DetectedSpan> = spans.into_iter().filter(|s| s.start < s.end).collect();
+    if valid.is_empty() {
+        return valid;
     }
-    spans.sort_by(|a, b| {
+
+    // Phase 1: Union overlapping or directly touching spans with identical labels (prevents
+    // multi-chunk long secrets like 2048/4096-bit PEMs from dropping continuation windows).
+    valid.sort_by(|a, b| {
+        a.label
+            .cmp(&b.label)
+            .then_with(|| a.start.cmp(&b.start))
+            .then_with(|| b.end.cmp(&a.end))
+    });
+    let mut coalesced: Vec<DetectedSpan> = Vec::with_capacity(valid.len());
+    for cand in valid {
+        if let Some(prev) = coalesced.last_mut() {
+            if prev.label == cand.label && cand.start <= prev.end {
+                let new_end = prev.end.max(cand.end);
+                if let Some(full) = text {
+                    if prev.start < new_end
+                        && new_end <= full.len()
+                        && full.is_char_boundary(prev.start)
+                        && full.is_char_boundary(new_end)
+                    {
+                        prev.text = full[prev.start..new_end].to_string();
+                    }
+                } else if new_end > prev.end {
+                    let overlap = prev.end.saturating_sub(cand.start);
+                    if overlap <= cand.text.len() && cand.text.is_char_boundary(overlap) {
+                        prev.text.push_str(&cand.text[overlap..]);
+                    }
+                }
+                prev.end = new_end;
+                prev.confidence = prev.confidence.max(cand.confidence);
+                continue;
+            }
+        }
+        coalesced.push(cand);
+    }
+
+    // Phase 2: Resolve remaining cross-label overlaps by severity, confidence, then length.
+    coalesced.sort_by(|a, b| {
         severity_rank(&b.label)
             .cmp(&severity_rank(&a.label))
             .then_with(|| {
@@ -1533,10 +1678,7 @@ fn merge_overlapping_spans(mut spans: Vec<DetectedSpan>) -> Vec<DetectedSpan> {
             .then_with(|| a.start.cmp(&b.start))
     });
     let mut kept: Vec<DetectedSpan> = Vec::new();
-    for cand in spans {
-        if cand.start >= cand.end {
-            continue;
-        }
+    for cand in coalesced {
         let overlaps = kept
             .iter()
             .any(|k| !(cand.end <= k.start || cand.start >= k.end));
@@ -1688,7 +1830,7 @@ fn run_serve_loop(engine: &RustOnnxCrfEngine) -> i32 {
                 let has_secret = !spans.is_empty() || rubric[0] >= MIN_RUBRIC_ONLY_PROB;
                 let findings = build_findings(&req.text, &spans);
                 let redaction_count = spans.len();
-                let resp = if is_block && has_secret {
+                let resp = if has_secret && (is_block || spans.is_empty()) {
                     let mut labels: BTreeSet<String> =
                         findings.iter().map(|f| f.label.clone()).collect();
                     if labels.is_empty() {
@@ -1805,8 +1947,8 @@ fn main() {
         let has_secret = !spans.is_empty() || rubric[0] >= MIN_RUBRIC_ONLY_PROB;
         let findings = build_findings(&content, &spans);
 
-        // Default mode: fail-fast exit 1 on first detected secret!
-        if !cli.redact && has_secret {
+        // Fail-fast block in default check mode OR when an unlocalized 0-span secret cannot be redacted
+        if has_secret && (!cli.redact || spans.is_empty()) {
             let mut labels: BTreeSet<String> = findings.iter().map(|f| f.label.clone()).collect();
             if labels.is_empty() {
                 labels.insert("CONTEXTUAL_SECRET".to_string());

@@ -14,12 +14,46 @@ from lacuna.taxonomy import (
 )
 
 
-def merge_overlapping_spans(spans: list[DetectedSpan]) -> list[DetectedSpan]:
-    """Resolve overlapping spans by keeping higher severity, higher confidence, then longer span."""
-    if not spans:
+def merge_overlapping_spans(
+    spans: list[DetectedSpan],
+    text: str | None = None,
+) -> list[DetectedSpan]:
+    """Coalesce overlapping same-label spans across window seams, then resolve cross-label overlaps by severity/confidence."""
+    valid = [s for s in spans if s.start < s.end]
+    if not valid:
         return []
+
+    # Phase 1: Union overlapping or directly touching spans with identical labels (prevents
+    # multi-chunk long secrets like 2048/4096-bit PEMs from dropping continuation windows).
+    by_label = sorted(valid, key=lambda s: (s.label, s.start, -s.end))
+    coalesced: list[DetectedSpan] = []
+    for cand in by_label:
+        if coalesced and coalesced[-1].label == cand.label and cand.start <= coalesced[-1].end:
+            prev = coalesced[-1]
+            new_end = max(prev.end, cand.end)
+            if text is not None and 0 <= prev.start < new_end <= len(text):
+                new_text = text[prev.start:new_end]
+            elif new_end > prev.end:
+                overlap = prev.end - cand.start
+                new_text = prev.text + cand.text[overlap:]
+            else:
+                new_text = prev.text
+            coalesced[-1] = DetectedSpan(
+                start=prev.start,
+                end=new_end,
+                label=prev.label,
+                text=new_text,
+                confidence=max(prev.confidence, cand.confidence),
+                source=prev.source,
+                rule_id=prev.rule_id or cand.rule_id,
+                encoding=prev.encoding,
+            )
+        else:
+            coalesced.append(cand)
+
+    # Phase 2: Resolve remaining cross-label overlaps by severity, confidence, then span length.
     ordered = sorted(
-        spans,
+        coalesced,
         key=lambda s: (
             -SEVERITY_RANK[s.severity],
             -s.confidence,
@@ -29,8 +63,6 @@ def merge_overlapping_spans(spans: list[DetectedSpan]) -> list[DetectedSpan]:
     )
     kept: list[DetectedSpan] = []
     for cand in ordered:
-        if cand.start >= cand.end:
-            continue
         overlaps = any(not (cand.end <= k.start or cand.start >= k.end) for k in kept)
         if not overlaps:
             kept.append(cand)
@@ -99,7 +131,7 @@ def apply_policy(
 ) -> LacunaDecision:
     cfg = policy or PolicyConfig()
     filtered = [s for s in spans if s.confidence >= cfg.min_span_confidence]
-    merged = merge_overlapping_spans(filtered)
+    merged = merge_overlapping_spans(filtered, text=original_text)
 
     vault = RedactionVault()
     audit_findings = [
@@ -137,11 +169,16 @@ def apply_policy(
             vault=vault,
         )
 
-    should_block = cfg.mode == ActionMode.BLOCK or (
-        cfg.block_on_critical
-        and (
-            any(s.label in cfg.block_labels or s.severity == Severity.CRITICAL for s in merged)
-            or rubric_probs.get("CRITICAL_BLOCK_TRIGGER", 0.0) >= 0.70
+    # Fail closed if a contextual secret was flagged without localizable spans (cannot surgically redact)
+    should_block = (
+        cfg.mode == ActionMode.BLOCK
+        or not merged
+        or (
+            cfg.block_on_critical
+            and (
+                any(s.label in cfg.block_labels or s.severity == Severity.CRITICAL for s in merged)
+                or rubric_probs.get("CRITICAL_BLOCK_TRIGGER", 0.0) >= 0.70
+            )
         )
     )
     if should_block:

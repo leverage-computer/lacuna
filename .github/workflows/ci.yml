@@ -30,15 +30,15 @@ jobs:
       - name: Log runner CPU model and AVX/VNNI capabilities
         run: lscpu | grep -iE "(Model name|Architecture|Flags)" | head -n 5 || true
 
-      - name: Cache v13 ONNX model weights
+      - name: Cache v14 ONNX model weights
         uses: actions/cache@v6
         with:
-          path: ~/.cache/lacuna/v13_onnx
-          key: lacuna-model-v13
+          path: ~/.cache/lacuna/v14_onnx
+          key: lacuna-model-v14
 
-      - name: Download v13 ONNX model bundle (if not cached)
+      - name: Download v14 ONNX model bundle (if not cached)
         run: |
-          if [ ! -f ~/.cache/lacuna/v13_onnx/model_int8.onnx ]; then
+          if [ ! -f ~/.cache/lacuna/v14_onnx/model_int8.onnx ]; then
             .venv/bin/lacuna download
           fi
 
@@ -181,15 +181,15 @@ jobs:
           uv venv --clear --python 3.12
           uv pip install --python .venv/bin/python -e ".[dev]"
 
-      - name: Cache v13 ONNX model weights
+      - name: Cache v14 ONNX model weights
         uses: actions/cache@v6
         with:
-          path: ~/.cache/lacuna/v13_onnx
-          key: lacuna-model-v13
+          path: ~/.cache/lacuna/v14_onnx
+          key: lacuna-model-v14
 
-      - name: Download v13 ONNX model bundle (if not cached)
+      - name: Download v14 ONNX model bundle (if not cached)
         run: |
-          if [ ! -f ~/.cache/lacuna/v13_onnx/model_int8.onnx ]; then
+          if [ ! -f ~/.cache/lacuna/v14_onnx/model_int8.onnx ]; then
             .venv/bin/lacuna download
           fi
 

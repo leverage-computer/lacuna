@@ -26,6 +26,20 @@ from lacuna.redactor import LacunaDecision, apply_policy, merge_overlapping_span
 from lacuna.taxonomy import ActionMode, BIO_LABELS, DetectedSpan, PolicyConfig, RUBRIC_FLAGS
 
 
+def _make_carry_prefix(chunk: str, sp: DetectedSpan) -> str:
+    """Build a short opening-line carry prefix when a neural span hits a window's right cutoff."""
+    line_start = chunk.rfind("\n", 0, sp.start)
+    line_start = 0 if line_start == -1 else line_start + 1
+    nl_after = chunk.find("\n", sp.start)
+    if nl_after != -1:
+        line_end = min(nl_after, line_start + 96)
+        return chunk[line_start:line_end].rstrip("\r\n") + "\n"
+    prefix_end = min(sp.end, max(sp.start, line_start + 96))
+    if sp.start - line_start < 64:
+        prefix_end = min(sp.end, sp.start + 36)
+    return chunk[line_start:prefix_end]
+
+
 def _default_chunk_workers(intra_threads: int, n_windows: int) -> int:
     """Select chunk-level parallel worker count for multi-window scans.
 
@@ -63,19 +77,19 @@ def _default_intra_threads() -> int:
             pass
     return min(6, os.cpu_count() or 4)
 
-# Default Hugging Face Hub repository & pinned v13 revision for zero-config auto-download.
+# Default Hugging Face Hub repository & pinned v14 revision for zero-config auto-download.
 # Overridable via LACUNA_HF_REPO / LACUNA_HF_REVISION env vars.
 DEFAULT_HF_REPO = os.environ.get("LACUNA_HF_REPO", "leverage-computer/lacuna")
-DEFAULT_HF_REVISION = os.environ.get("LACUNA_HF_REVISION", "7261d03f7e7873959b244c360c7df912ebafbbb2")
+DEFAULT_HF_REVISION = os.environ.get("LACUNA_HF_REVISION", "06f05e76cd805e31ee0a99453dd51bf47ad55ebe")
 
 
 def default_cache_dir() -> Path:
     base = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
-    return base / "lacuna" / "v13_onnx"
+    return base / "lacuna" / "v14_onnx"
 
 
 def default_onnx_bundle_dir() -> Path:
-    return Path(__file__).resolve().parents[2] / "checkpoints" / "v13_onnx"
+    return Path(__file__).resolve().parents[2] / "checkpoints" / "v14_onnx"
 
 
 def _sha256_path(path: Path) -> str:
@@ -107,7 +121,7 @@ def download_model_bundle(
     target_dir: Path | None = None,
     variant: str = "int8",
 ) -> Path:
-    """Download the SHA-256-verified v13 ONNX + CRF + Byte-Boundary model bundle from Hugging Face Hub."""
+    """Download the SHA-256-verified v14 ONNX + CRF + Byte-Boundary model bundle from Hugging Face Hub."""
     dest = target_dir or default_cache_dir()
     resolved_repo = (repo_id if repo_id is not None else os.environ.get("LACUNA_HF_REPO", DEFAULT_HF_REPO)).strip()
     if not resolved_repo:
@@ -718,7 +732,7 @@ class OnnxCRFEngine:
                     stripped = _scan_with_context_prefix(text, prefix, c_spans, c_rubric, cfg)
                     if stripped is not None:
                         spans, rubric = stripped
-                        decision = apply_policy(text, merge_overlapping_spans(spans), rubric, cfg)
+                        decision = apply_policy(text, merge_overlapping_spans(spans, text=text), rubric, cfg)
                         decision.latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
                         return decision
 
@@ -845,6 +859,66 @@ class OnnxCRFEngine:
             self._last_chunks_scanned = scanned_count
             keep_limit = min(n_windows, earliest_hit + 2) if (fail_fast and earliest_hit < n_windows) else n_windows
 
+            # Post-scan pure-neural boundary-carry refinement (REDACT/AUDIT mode only):
+            # When a neural span runs right up to a window's right cutoff (e.g. a 2048/4096-bit PEM
+            # or multi-KB base64 key spanning 3-6 chunks), re-scan the immediately following window
+            # with the span's opening line prepended so middle continuation chunks retain context.
+            # Zero overhead on normal docs where no span touches a chunk cutoff.
+            if not fail_fast and keep_limit > 1:
+                carry_prefix: str | None = None
+                for idx in range(keep_limit):
+                    res = chunk_results[idx]
+                    assert res is not None
+                    c_spans, c_rubric = res
+                    ch = windows[idx][1]
+                    if carry_prefix is not None:
+                        comb = carry_prefix + ch
+                        r_spans, r_rubric = self._scan_single_window(comb, cfg)
+                        plen = len(carry_prefix)
+                        body_spans: list[DetectedSpan] = []
+                        for sp in r_spans:
+                            if sp.end <= plen:
+                                continue
+                            bs = max(0, sp.start - plen)
+                            be = min(len(ch), sp.end - plen)
+                            if be > bs:
+                                body_spans.append(
+                                    DetectedSpan(
+                                        start=bs,
+                                        end=be,
+                                        label=sp.label,
+                                        text=ch[bs:be],
+                                        confidence=sp.confidence,
+                                        source=sp.source,
+                                        rule_id=sp.rule_id,
+                                        encoding=sp.encoding,
+                                    )
+                                )
+                        if body_spans:
+                            c_spans = c_spans + body_spans
+                            c_rubric = {
+                                k: (
+                                    min(c_rubric[k], r_rubric[k])
+                                    if k == "PLACEHOLDER_OR_BENIGN_DECOY"
+                                    else max(c_rubric[k], r_rubric[k])
+                                )
+                                for k in RUBRIC_FLAGS
+                            }
+                            chunk_results[idx] = (c_spans, c_rubric)
+                            self._last_chunks_scanned += 1
+                    rlen = len(ch.rstrip("\r\n"))
+                    trunc = [
+                        sp
+                        for sp in c_spans
+                        if sp.confidence >= cfg.min_span_confidence and rlen >= 2 and sp.end >= rlen - 2
+                    ]
+                    if trunc and idx + 1 < keep_limit:
+                        if carry_prefix is None:
+                            sp0 = max(trunc, key=lambda s: s.end - s.start)
+                            carry_prefix = _make_carry_prefix(ch, sp0)
+                    else:
+                        carry_prefix = None
+
             all_spans: list[DetectedSpan] = []
             agg_rubric = {flag: 0.0 for flag in RUBRIC_FLAGS}
             agg_rubric["PLACEHOLDER_OR_BENIGN_DECOY"] = 1.0
@@ -873,7 +947,7 @@ class OnnxCRFEngine:
             spans = all_spans
             rubric = agg_rubric
 
-        decision = apply_policy(text, merge_overlapping_spans(spans), rubric, cfg)
+        decision = apply_policy(text, merge_overlapping_spans(spans, text=text), rubric, cfg)
         decision.latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         return decision
 

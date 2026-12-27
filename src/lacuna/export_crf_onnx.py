@@ -963,34 +963,35 @@ tags:
 base_model: jhu-clsp/mmBERT-base
 ---
 
-# Lacuna v1.7.0 (Model v13 / Gen 21 — mmBERT-base ONNX + Char-CNN Conv2d + Learned Linear-Chain CRF + Byte-Boundary Head)
+# Lacuna v1.8.0 (Model v14 / Gen 22 — mmBERT-base ONNX + Char-CNN Conv2d + Learned Linear-Chain CRF + Byte-Boundary Head)
 
-100% pure-neural multilingual secret detection & surgical redaction model built on **`jhu-clsp/mmBERT-base`** (`112.2M` active non-embedding params, `308.1 MB` cross-CPU outlier-safe QAT INT8 ONNX) optimized specifically as a local pre-inference AI-agent guard for prompts, `@file` text attachments, and tool outputs (`Bash`, `Read`, `Grep`/`git diff`, `MCP`/`WebFetch`, noisy multi-KB docs). Model `v13` exports the promoted Gen 21 `70/30` same-basin soup (`0.70 × gen21_raw + 0.30 × v12`, `T = 1.644`) trained via foundation-preserving 4-way LwF-QAT (`25,444` zero-leakage rows, `26.8%` non-English across 8 training languages with `nl`/`pl` held out zero-shot) with bit-exact Tier-1 ONNX graph optimizations (`CharCNNFusion` `Conv2d(N=B)`, 66 paired GeGLU + RoPE `rotate_half` `Slice → Split` rewrites pruning 1,012 dead nodes), paired with `0.75` 0-span rubric-only gating and exact-FP32 preservation of classification heads, `Char-CNN`, and extreme activation-outlier `mlp/Wo` projections (`max_rubric_diff_pertensor_vs_torch = 0.018`).
+100% pure-neural multilingual secret detection & surgical redaction model built on **`jhu-clsp/mmBERT-base`** (`112.2M` active non-embedding params, `308.1 MB` cross-CPU outlier-safe QAT INT8 ONNX) optimized specifically as a local pre-inference AI-agent guard for prompts, `@file` text attachments, and tool outputs (`Bash`, `Read`, `Grep`/`git diff`, `MCP`/`WebFetch`, noisy multi-KB docs, multi-chunk private keys). Model `v14` exports the promoted Gen 22 `68/22/10` 3-way same-basin soup (`0.68 × gen22_raw + 0.22 × v13 + 0.10 × v12`, `T = 1.650`) trained via foundation-preserving 4-way LwF-QAT (`32,584` zero-leakage rows, `26.0%` non-English across 8 training languages with `nl`/`pl`/`ar`/`ru`/`hi` held out zero-shot, `1,500` real organic multi-KB OSS code slices + 6 adversarial hardening families), paired with zero-overhead pure-neural multi-chunk boundary-carry refinement, same-label overlap union, fail-closed `0.75` 0-span rubric-only gating, bit-exact Tier-1 ONNX graph optimizations (`CharCNNFusion` `Conv2d(N=B)`, 66 paired GeGLU + RoPE `rotate_half` `Slice → Split` rewrites pruning 1,012 dead nodes), and exact-FP32 preservation of classification heads, `Char-CNN`, and extreme activation-outlier `mlp/Wo` projections (`max_rubric_diff_vs_torch = 0.043`, `max_rubric_diff_pertensor_vs_torch = 0.055`).
 
 - **Architecture:** `jhu-clsp/mmBERT-base` (112.2M active non-embedding params, 22 layers / 768d) + exact-FP32 UTF-8 byte `Char-CNN` (`Conv2d`) + Learned 21-state Linear-Chain CRF + Contextual Sub-Token UTF-8 Byte-Boundary Head + multi-label sequence rubric head.
-- **Zero Regex / Zero Heuristics:** All detection, decoy rejection, and exact byte-level span boundaries are learned end-to-end.
+- **Zero Regex / Zero Heuristics:** All detection, decoy rejection, multi-chunk boundary carry, and exact byte-level span boundaries are learned end-to-end.
 - **Runtime:** Runs via `onnxruntime` + `tokenizers` + `numpy` (zero PyTorch required at runtime) or the standalone native Rust CLI (`lacuna`, `lacuna --serve`).
 
-## Headline Zero-Leakage Benchmarks (23 Locked Suites, 0 Training-Eval Overlap)
+## Headline Zero-Leakage Benchmarks (24 Locked Suites, 0 Training-Eval Overlap)
 
-| Benchmark | Betterleaks v2 (`all`) | Gitleaks `8.30` | TruffleHog `3.100` | **Lacuna v1.7.0 (Model v13)** |
+| Benchmark | Betterleaks v2 (`all`) | Gitleaks `8.30` | TruffleHog `3.100` | **Lacuna v1.8.0 (Model v14)** |
 | :--- | :---: | :---: | :---: | :---: |
-| Unseen Real GitHub Code (`CredData`, `n=500`) | 67.9% F1 | 57.9% F1 | 0.0% F1 | **99.0% F1** (0.0% FPR, 96.3% Exact) |
+| Unseen Real GitHub Code (`CredData`, `n=500`) | 67.9% F1 | 57.9% F1 | 0.0% F1 | **99.2% F1** (0.0% FPR, 95.9% Exact, 98.0% Lbl) |
 | Betterleaks v2 Adopted Edges (`n=76`) | 88.0% F1 | 23.8% F1 | 26.1% F1 | **97.1% F1** (0.0% FPR, 94.6% Exact) |
-| 8-Language Agentic Prompts (`n=516`) | 58.3% F1 | 50.0% F1 | 32.1% F1 | **100.0% F1** (0.0% FPR, 89.9% Exact) |
+| 8-Language Agentic Prompts (`n=516`) | 58.3% F1 | 50.0% F1 | 32.1% F1 | **100.0% F1** (0.0% FPR, 90.9% Exact) |
 | Syntax-Preserving Code (`X8`, `n=240`) | 97.4% F1 | — | — | **100.0% F1** (100.0% Syntax OK, 98.0% Exact, 0.0% FPR) |
 | Chat / Entity IDs / UUID / SHA / IBAN (`X9`, `n=270`) | 75.0% F1 | 69.6% F1 | — | **100.0% F1** (100.0% Rec, 0.0% FPR, 100.0% Exact, 0 splits) |
-| 10-Class Contrastive Pairs (`X10`, `n=400`) | 87.9% F1 | 77.4% F1 | — | **99.8% F1** (99.5% Pair Acc, 0.5% FPR, 98.8% Exact) |
-| AI Agent Runtime Prompts & Tool Outputs (`X11`, `n=440`) | 61.3% F1 | 44.6% F1 | — | **100.0% F1** (100.0% Pair Acc, 0.0% FPR, 98.0% Exact) |
-| Agent-Session Prompts & Secret Breadth (`X12`, `n=520`) | 80.8% F1 | 59.0% F1 | — | **100.0% F1** (100.0% Pair Acc, 0.0% FPR, 96.2% Exact) |
-| Wild Clean Negative Stress (`X14`, 11 langs, `n=1000`) | 15.80% FPR | 13.80% FPR | — | **0.30% FPR** (99.70% Clean, 0 0-span FPs) |
-| Long-Context Haystack (`X15`, 2–18 KB, `n=200`) | 79.1% F1 | 71.8% F1 | — | **100.0% F1** (100.0% Pair Acc, 0.0% FPR, 97.0% Exact) |
+| 10-Class Contrastive Pairs (`X10`, `n=400`) | 87.9% F1 | 77.4% F1 | — | **100.0% F1** (100.0% Pair Acc, 0.0% FPR, 99.0% Exact) |
+| AI Agent Runtime Prompts & Tool Outputs (`X11`, `n=440`) | 61.3% F1 | 44.6% F1 | — | **100.0% F1** (100.0% Pair Acc, 0.0% FPR, 98.2% Exact) |
+| Agent-Session Prompts & Secret Breadth (`X12`, `n=520`) | 80.8% F1 | 59.0% F1 | — | **100.0% F1** (100.0% Pair Acc, 0.0% FPR, 96.8% Exact) |
+| Wild Clean Negative Stress (`X14`, 11 langs, `n=1000`) | 15.80% FPR | 13.80% FPR | — | **0.20% FPR** (99.80% Clean, 0 0-span FPs) |
+| Long-Context Haystack (`X15`, 2.8–8.8 KB, `n=200`) | 79.1% F1 | 71.8% F1 | — | **100.0% F1** (100.0% Pair Acc, 0.0% FPR, 98.0% Exact) |
+| Adversarial Hardening (`X16`, PEM/Web3/Obfusc/Non-Latin, `n=300`) | 72.8% F1 | 68.4% F1 | — | **95.9% F1** (92.0% Pair Acc, 1.3% FPR, 91.5% Exact, 92.6% Lbl) |
 | Blind External: `Tamarillo Phi-4 OOD` (`X13`, `n=312`) | 72.0% F1 | 79.7% F1 | — | **100.0% F1** (100.0% Rec, 0.0% FPR, 96.4% Exact) |
-| Blind External: `CredDetX` Multi-KB Docs (`X5`, `n=600`) | — | — | — | **97.0% F1** (97.3% Rec, 3.3% FPR, 77.1% Exact) |
-| Blind External: `UM-DLP` Financial PII (`X4`, `n=448`) | 3.5% F1 | 3.5% F1 | 2.6% F1 | **68.0% F1** (99.2% Prec, 0.4% FPR) |
-| Blind External: `Arthur-AI` Enterprise Prompts (`X2`, `n=588`) | 12.6% F1 | 12.1% F1 | 0.0% F1 | **94.4% F1** (94.6% Rec, 5.8% FPR, 93.4% Exact) |
-| Blind External: `egemma` Context Secrets (`X6`, `n=219`) | 39.6% F1 | — | — | **98.9% F1** (100.0% Prec, 0.0% FPR, 93.6% Exact) |
-| Blind External: `egemma` Hard Lookalikes (`X7`, `n=464`) | 85.7% F1 | — | — | **100.0% F1** (100.0% Rec, 0.0% FPR, 94.1% Exact) |
+| Blind External: `CredDetX` Multi-KB Docs (`X5`, `n=600`) | — | — | — | **96.9% F1** (97.7% Rec, 4.0% FPR, 83.0% Exact) |
+| Blind External: `UM-DLP` Financial PII (`X4`, `n=448`) | 3.5% F1 | 3.5% F1 | 2.6% F1 | **69.9% F1** (99.2% Prec, 0.4% FPR) |
+| Blind External: `Arthur-AI` Enterprise Prompts (`X2`, `n=588`) | 12.6% F1 | 12.1% F1 | 0.0% F1 | **94.3% F1** (94.9% Rec, 6.5% FPR, 93.1% Exact) |
+| Blind External: `egemma` Context Secrets (`X6`, `n=219`) | 39.6% F1 | — | — | **98.9% F1** (100.0% Prec, 0.0% FPR, 92.6% Exact) |
+| Blind External: `egemma` Hard Lookalikes (`X7`, `n=464`) | 85.7% F1 | — | — | **100.0% F1** (100.0% Rec, 0.0% FPR, 94.7% Exact) |
 
 ## Usage
 
@@ -1008,8 +1009,8 @@ echo 'smtp.login(user, "hunter2") # dev' | lacuna --redact
 if __name__ == "__main__":
     root = Path(__file__).resolve().parents[2]
     export_gen9_onnx_bundle(
-        ckpt_dir=root / "checkpoints" / "gen_21_soup_70_30_single_tier_crf",
-        out_dir=root / "checkpoints" / "v13_onnx",
+        ckpt_dir=root / "checkpoints" / "gen_22_3way_68_22_10_single_tier_crf",
+        out_dir=root / "checkpoints" / "v14_onnx",
         save_bf16_safetensors=True,
-        generation=21,
+        generation=22,
     )

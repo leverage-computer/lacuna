@@ -371,6 +371,22 @@ def test_rust_cli_exact_parity_if_built():
     assert "V3ryStr0ng!Pass9" not in p_rs_big.stdout
     assert "nordic-falcon-842!" not in p_rs_big.stdout
 
+    # Multi-chunk 2048-bit RSA PEM boundary-carry & overlap-union exact parity (Rust == Python)
+    alpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    pem_lines = ["".join(alpha[(i * 19 + j * 7 + 25) % len(alpha)] for j in range(64)) for i in range(25)]
+    pem_doc = (
+        "# TLS key\n"
+        "-----BEGIN RSA PRIVATE KEY-----\n"
+        + "\n".join(pem_lines)
+        + "\n-----END RSA PRIVATE KEY-----\n"
+    )
+    p_py_pem = subprocess.run(cmd_py + ["--redact"], input=pem_doc, text=True, capture_output=True)
+    p_rs_pem = subprocess.run([str(rs_bin), "--redact"], input=pem_doc, text=True, capture_output=True)
+    assert p_py_pem.returncode == p_rs_pem.returncode == 0
+    assert p_py_pem.stdout == p_rs_pem.stdout
+    for line in pem_lines:
+        assert line not in p_rs_pem.stdout
+
     # Multi-chunk fail-fast BLOCK mode parity (Wave 1, Wave 2, and Wave 3 boundaries — both plain and --json)
     wave_docs = [
         big_doc,
