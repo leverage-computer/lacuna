@@ -63,19 +63,19 @@ def _default_intra_threads() -> int:
             pass
     return min(6, os.cpu_count() or 4)
 
-# Default Hugging Face Hub repository & pinned v12 revision for zero-config auto-download.
+# Default Hugging Face Hub repository & pinned v13 revision for zero-config auto-download.
 # Overridable via LACUNA_HF_REPO / LACUNA_HF_REVISION env vars.
 DEFAULT_HF_REPO = os.environ.get("LACUNA_HF_REPO", "leverage-computer/lacuna")
-DEFAULT_HF_REVISION = os.environ.get("LACUNA_HF_REVISION", "6bf2c39e62e8e04832aeeb643d1f7123837e4b91")
+DEFAULT_HF_REVISION = os.environ.get("LACUNA_HF_REVISION", "7261d03f7e7873959b244c360c7df912ebafbbb2")
 
 
 def default_cache_dir() -> Path:
     base = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
-    return base / "lacuna" / "v12_onnx"
+    return base / "lacuna" / "v13_onnx"
 
 
 def default_onnx_bundle_dir() -> Path:
-    return Path(__file__).resolve().parents[2] / "checkpoints" / "v12_onnx"
+    return Path(__file__).resolve().parents[2] / "checkpoints" / "v13_onnx"
 
 
 def _sha256_path(path: Path) -> str:
@@ -107,7 +107,7 @@ def download_model_bundle(
     target_dir: Path | None = None,
     variant: str = "int8",
 ) -> Path:
-    """Download the SHA-256-verified v12 ONNX + CRF + Byte-Boundary model bundle from Hugging Face Hub."""
+    """Download the SHA-256-verified v13 ONNX + CRF + Byte-Boundary model bundle from Hugging Face Hub."""
     dest = target_dir or default_cache_dir()
     resolved_repo = (repo_id if repo_id is not None else os.environ.get("LACUNA_HF_REPO", DEFAULT_HF_REPO)).strip()
     if not resolved_repo:

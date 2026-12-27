@@ -87,17 +87,18 @@ Evaluated head-to-head against `gitleaks 8.30` and `betterleaks v2` on locked su
 
 | Benchmark | Gitleaks (`F1`) | Betterleaks (`F1`) | **Lacuna (`F1`)** | **Lacuna False Alarms** |
 | :--- | :---: | :---: | :---: | :---: |
-| **Real GitHub Code** (`CredData`, `n=500`) | 57.9% | 67.9% | **99.2%** | **0.0%** *(vs 3.6%)* |
+| **Real GitHub Code** (`CredData`, `n=500`) | 57.9% | 67.9% | **99.0%** | **0.0%** *(vs 3.6%)* |
 | **Betterleaks' Edge Cases** (`n=76`) | 23.8% | 88.0% | **97.1%** | **0.0%** *(vs 17.1%)* |
 | **8-Language AI Prompts** (`n=516`) | 50.0% | 58.3% | **100.0%** | **0.0%** *(vs 22.8%)* |
-| **10-Class Contrastive Pairs** (`X10`, `n=400`) | 77.4% | 87.9% | **100.0%** *(100.0% Pair)* | **0.0%** *(vs 19.5%)* |
+| **10-Class Contrastive Pairs** (`X10`, `n=400`) | 77.4% | 87.9% | **99.8%** *(99.5% Pair)* | **0.5%** *(vs 19.5%)* |
 | **AI Agent Prompts & Tool Outputs** (`X11`, `n=440`) | 44.6% | 61.3% | **100.0%** *(100.0% Pair)* | **0.0%** *(vs 9.1%)* |
 | **Agent-Session Breadth** (`X12`, `n=520`) | 59.0% | 80.8% | **100.0%** *(100.0% Pair)* | **0.0%** *(vs 10.0%)* |
-| **Long-Context Haystack** (`X15`, `2-18 KB`, `n=200`) | 71.8% | 79.1% | **99.5%** *(99.0% Pair)* | **1.0%** *(vs 10.0%)* |
+| **Wild Clean Negative Stress** (`X14`, `11 langs`, `n=1000`) | n/a | n/a | **99.7% Clean** | **0.3%** *(vs 15.8%)* |
+| **Long-Context Haystack** (`X15`, `2-18 KB`, `n=200`) | 71.8% | 79.1% | **100.0%** *(100.0% Pair)* | **0.0%** *(vs 10.0%)* |
 | **Blind Tamarillo OOD Prompts** (`X13`, `n=312`) | 79.7% | 72.0% | **100.0%** | **0.0%** *(vs 30.1%)* |
 | **Blind Context Secrets & Lookalikes** (`X6`/`X7`) | n/a | 39.6% / 85.7% | **98.9% / 100.0%** | **0.0% / 0.0%** *(vs 4.0% / 5.2%)* |
 
-Across all **23 locked suites** (including the 1,000-turn `X14` zero-secret negative stress suite where Lacuna cuts false alarms nearly in half vs Betterleaks: `8.0%` vs `15.8%` FPR), Lacuna `v1.6.0` (`Model v12`) reaches **98.98% Agent-Core Macro F1** (`0.65%` Avg FPR, `-72%` fewer false alarms than `v1.4.0`), **82.09% Blind-7 Macro F1** (`94.4%` F1 / `5.8%` FPR on Arthur-AI prompts; `97.2%` F1 / `2.7%` FPR on multi-KB CredDetX docs), **89.41% All-16 Macro F1**, **74.14% All-16 Exact Span F1**, and **100.0% valid syntax** (`140/140`) after redaction. See every suite, TruffleHog comparisons, version ablations, and reproduction commands in **[BENCHMARKS.md](BENCHMARKS.md)**.
+Across all **23 locked suites** (including the 1,000-turn `X14` zero-secret negative stress suite where Lacuna cuts wild false alarms **52x vs Betterleaks**: `0.30%` vs `15.80%` FPR, `0` 0-span FPs), Lacuna `v1.7.0` (`Model v13`) reaches **98.93% Agent-Core Macro F1** (`0.74%` Avg FPR), **100.0% F1 / 0.0% FPR** on 2-18 KB `X15` haystacks, **82.08% Blind-7 Macro F1** (`94.4%` F1 / `5.8%` FPR on Arthur-AI prompts; `97.0%` F1 / `77.1%` Exact on multi-KB CredDetX docs), **89.35% All-16 Macro F1**, **74.14% All-16 Exact Span F1**, and **100.0% valid syntax** (`140/140`) after redaction. See every suite, TruffleHog comparisons, version ablations, and reproduction commands in **[BENCHMARKS.md](BENCHMARKS.md)**.
 
 ---
 

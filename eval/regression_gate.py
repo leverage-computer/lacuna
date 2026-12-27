@@ -1,9 +1,9 @@
 """Automated Retain/Drop Regression Gate for Lacuna Model Generations.
 
 Compares a candidate model's JSON benchmark audit against the promoted baseline audit
-(`eval/v12_baseline_audit.json` by default), checking:
+(`eval/v13_baseline_audit.json` by default), checking:
   1. Zero-leakage & `eval/suite_manifest.json` integrity (when `--train-file` is passed or locally present)
-  2. Aggregate quality thresholds across Agent-Core, Core-4, Blind-7, All-16, X8 Syntax, X9 Chat/IDs, X10 Contrastive Pairs, X11 Agent Runtime, X12 Agent Sessions, and X13 Tamarillo OOD
+  2. Aggregate quality thresholds across Agent-Core, Core-4, Blind-7, All-16, X8 Syntax, X9 Chat/IDs, X10 Contrastive Pairs, X11 Agent Runtime, X12 Agent Sessions, X13 Tamarillo OOD, X14 Wild Clean, and X15 Long-Context Haystack
   3. Per-suite emergency circuit breakers (no suite may drop > 1.5% F1 or spike > 2.5% FPR)
   4. Per-row flip audit (exact count & IDs of FIXED vs REGRESSED examples across every suite)
   5. Optional clean-codebase zero-FP sweep on Lacuna's own clean production source files
@@ -12,13 +12,13 @@ Compares a candidate model's JSON benchmark audit against the promoted baseline 
 Usage:
   # Compare an existing candidate audit JSON against the promoted baseline:
   PYTHONPATH=src:. .venv/bin/python -m eval.regression_gate \
-    --baseline eval/v12_baseline_audit.json \
+    --baseline eval/v13_baseline_audit.json \
     --candidate eval/latest_benchmark.json
 
-  # Run full 21-suite benchmark on a new checkpoint and gate it in one command:
+  # Run full 23-suite benchmark on a new checkpoint and gate it in one command:
   PYTHONPATH=src:. .venv/bin/python -m eval.regression_gate \
-    --checkpoint checkpoints/v12_onnx \
-    --train-file data/gen20_agent_v11_train.jsonl
+    --checkpoint checkpoints/v13_onnx \
+    --train-file data/gen21_wild_clean_train.jsonl
 """
 
 from __future__ import annotations
@@ -547,8 +547,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--baseline",
         type=Path,
-        default=root / "eval" / "v12_baseline_audit.json",
-        help="Promoted baseline benchmark JSON (default: eval/v12_baseline_audit.json).",
+        default=root / "eval" / "v13_baseline_audit.json",
+        help="Promoted baseline benchmark JSON (default: eval/v13_baseline_audit.json).",
     )
     parser.add_argument(
         "--candidate",

@@ -511,7 +511,7 @@ def test_regression_gate_enforces_x14_and_x15_thresholds(tmp_path: Path):
 def test_x15_long_haystack_live_seam_and_multilingual_pairs(shield: Lacuna):
     """Spot-check live Model scanning across start/seam/mid/end & multilingual 2-10 KB X15 matched pairs."""
     exs = {e.id: e for e in build_x15_long_haystack()}
-    for base_id in ("x15_read_01", "x15_bash_01", "x15_diff_03", "x15_mcp_01", "x15_ml_de_00", "x15_ml_ja_05"):
+    for base_id in ("x15_read_01", "x15_bash_01", "x15_diff_03", "x15_diff_06", "x15_mcp_01", "x15_mcp_17", "x15_ml_de_00", "x15_ml_ja_05"):
         pos = exs[f"{base_id}_pos"]
         neg = exs[f"{base_id}_neg"]
         d_pos = shield.redact(pos.text, context=pos.context)
@@ -522,4 +522,53 @@ def test_x15_long_haystack_live_seam_and_multilingual_pairs(shield: Lacuna):
         assert d_neg.action == "allow", (
             f"Multi-KB FP on clean twin {neg.id}: p_real={d_neg.rubric_probs['HAS_REAL_SECRET']:.2f}, "
             f"spans={[(s.label, s.text[:30]) for s in d_neg.spans[:3]]}"
+        )
+
+
+def test_gen21_wild_clean_fp_suppression_and_single_span_haystack(shield: Lacuna):
+    """Gen 21 / Model v13: cache_key JSON, KMS ARNs, SQL usr_ IDs & hashes, pytest UUIDs, Turkish lookalikes."""
+    benign_cases = [
+        # MCP/API JSON with 40-hex cache_key, req_/cus_ entity IDs, and opaque pagination cursor
+        json.dumps(
+            {
+                "request_id": "req_01J9X4M8Q2K7P3V5N1R6T8W0YZ",
+                "customer_id": "cus_Q8mL4pN2vR9xK1tB",
+                "cache_key": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b",
+                "next_cursor": "Y3Vyc29yOnYxOm9mZnNldD0xMjA6c29ydD1kZXNj",
+                "items": [{"id": "evt_7a9c3e1b", "status": "ok"}],
+            },
+            indent=2,
+        ),
+        # Terraform IAM/KMS config with public ARN + official AWS documentation example ID
+        (
+            'resource "aws_kms_alias" "audit" {\n'
+            '  name          = "alias/prod-audit-logs"\n'
+            '  target_key_id = "arn:aws:kms:us-east-1:123456789012:key/550e8400-e29b-41d4-a716-446655440000"\n'
+            '  # Docs example principal: AKIAIOSFODNN7EXAMPLE\n'
+            "}\n"
+        ),
+        # SQL INSERT with letters-only `usr_` owner ID and bcrypt password hash fixture
+        (
+            "INSERT INTO audit_events (event_id, owner_id, password_hash, action) VALUES\n"
+            "  ('evt_9012', 'usr_kLmNpQrStUvWxYzAbCdEfGhI', "
+            "'$2b$12$eImiTXuWVxfM37uY4JANjQ.5e9kP6uM2rK8nL4vB1xC3wQ7zR9aSe', 'login_ok');\n"
+        ),
+        # Pytest run log mentioning token rotation tests + run UUID
+        (
+            "============================= test session starts ==============================\n"
+            "run_id: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d\n"
+            "tests/test_auth.py::test_token_rotation PASSED [ 50%]\n"
+            "tests/test_auth.py::test_session_expiry PASSED [100%]\n"
+        ),
+        # Turkish benign prompt with test card, public EVM wallet & request ID
+        (
+            "Test ortamında ödeme akışını 4242-4242-4242-4242 test kartı ile doğruladık. "
+            "Genel cüzdan 0x71C7656EC7ab88b098defB751B7401B5f6d8976F ve istek req_9k2m7p4x8v1q için hata yok."
+        ),
+    ]
+    for txt in benign_cases:
+        dec = shield.redact(txt)
+        assert dec.action == "allow", (
+            f"Gen 21 FP on wild-clean input {txt[:80]!r}: p_real={dec.rubric_probs['HAS_REAL_SECRET']:.2f}, "
+            f"spans={[(s.label, s.text) for s in dec.spans]}"
         )

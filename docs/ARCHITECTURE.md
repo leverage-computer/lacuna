@@ -6,7 +6,7 @@ For full 23-suite benchmark numbers and quantitative ablations, see [BENCHMARKS.
 
 ---
 
-## 1. Model Design (`v1.6.0` / Model `v12`)
+## 1. Model Design (`v1.7.0` / Model `v13`)
 
 1. **Bidirectional Multilingual Encoder (`jhu-clsp/mmBERT-base`):**
    22-layer, 768-hidden, 12-head encoder (`112.2M` active non-embedding params; `2.63×` the active capacity of `mmBERT-small`) reading full left-and-right context across 1,800+ languages in a single pass. Inputs longer than 512 tokens automatically switch to overlapping newline-aligned sliding windows (`chunk_chars=650`, `overlap=150`) so multi-KB files and logs are scanned without truncation or overhead on short prompts.
@@ -17,7 +17,7 @@ For full 23-suite benchmark numbers and quantitative ablations, see [BENCHMARKS.
    * **Contextual Sub-Token UTF-8 Byte-Boundary Head (`~54K` params):** Fuses each token's contextual state with its per-byte `Char-CNN` features to emit `char_logits: (B, L, 16)` and decode the exact contiguous maximum-likelihood byte window. When BPE merges a secret's edge with adjacent syntax (`!",`, `";`, `"""`, `</`), this head trims to the exact byte without a single regex or character list.
    * **Attention + Max-Pooled Sequence Rubric Head:** Jointly predicts `HAS_REAL_SECRET`, `PLACEHOLDER_OR_BENIGN_DECOY`, `OBFUSCATED_SECRET`, and `CRITICAL_BLOCK_TRIGGER` to suppress false positives on placeholders, lockfile digests, password hashes (`bcrypt`/`argon2`/PBKDF2/LDAP), test cards, Git SHAs, resource UUIDs, boolean/shell expressions, and template URIs. Whenever the CRF localizes spans (`>= 1` span), detection fires cleanly; when `0` spans are localized, 0-span rubric-only fallback requires `HAS_REAL_SECRET >= 0.75` (`min_rubric_only_prob = 0.75`, mirrored in Rust and Python), eliminating noisy multi-KB document false alarms without losing recall.
 4. **7-Bit Cross-CPU Outlier-Safe INT8 Export (`308.1 MB`):**
-   Encoder `Linear` layers train with straight-through 7-bit (`[-64, 63]`) per-channel weight + dynamic activation fake quantization (`FakeInt8Linear(..., reduce_range=True)`), while keeping `char_cnn`, `span_head`, `char_boundary_head`, `attn_pool`, `rubric_head`, and `crf` in exact FP32. Dynamic ONNX quantization uses `QuantType.QInt8`, `per_channel=True`, `reduce_range=True`, and `op_types_to_quantize=["MatMul", "Gather"]` (keeping all `Gemm` heads in FP32), runs bit-exact ONNX graph cleanup (removing redundant SDPA NaN guards, deduplicating attention-mask casts, and fusing all 66 paired GeGLU + RoPE half-`Slice` ops into standard opset-17 `Split(axis=-1)` to prune `1,012` dead nodes with `[0.0, 0.0, 0.0]` INT8 drift), and applies automatic calibration-based FP32 preservation of extreme activation-outlier `mlp/Wo` `MatMul` layers (`max|x| > 50`, specifically `layers.{12,18,20,21}/mlp/Wo` where `layers.12` reaches `4,312×`), paired with validation-NLL rubric temperature calibration (`T = 1.70`). This prevents both non-VNNI 16-bit `VPMADDUBSW` overflow and x86_64 AVX2 per-tensor `DynamicQuantizeLinear` collapse (`max_rubric_diff_vs_torch = 0.063`, `max_rubric_diff_pertensor_vs_torch = 0.105`), maintaining tight ARM64 and x86_64 AVX2/VNNI parity.
+   Encoder `Linear` layers train with straight-through 7-bit (`[-64, 63]`) per-channel weight + dynamic activation fake quantization (`FakeInt8Linear(..., reduce_range=True)`), while keeping `char_cnn`, `span_head`, `char_boundary_head`, `attn_pool`, `rubric_head`, and `crf` in exact FP32. Dynamic ONNX quantization uses `QuantType.QInt8`, `per_channel=True`, `reduce_range=True`, and `op_types_to_quantize=["MatMul", "Gather"]` (keeping all `Gemm` heads in FP32), runs bit-exact ONNX graph cleanup (removing redundant SDPA NaN guards, deduplicating attention-mask casts, and fusing all 66 paired GeGLU + RoPE half-`Slice` ops into standard opset-17 `Split(axis=-1)` to prune `1,012` dead nodes with `[0.0, 0.0, 0.0]` INT8 drift), and applies automatic calibration-based FP32 preservation of extreme activation-outlier `mlp/Wo` `MatMul` layers (`max|x| > 50`, specifically `layers.{12,18,20,21}/mlp/Wo` where `layers.12` reaches `4,312×`), paired with validation-NLL rubric temperature calibration (`T = 1.644`). This prevents both non-VNNI 16-bit `VPMADDUBSW` overflow and x86_64 AVX2 per-tensor `DynamicQuantizeLinear` collapse (`max_rubric_diff_vs_torch = 0.078`, `max_rubric_diff_pertensor_vs_torch = 0.018`), maintaining tight ARM64 and x86_64 AVX2/VNNI parity.
 5. **Runtime & Startup Engineering (Python == Rust Parity):**
    * **Derived runtime cache:** First load writes a pre-optimized FlatBuffers `.ort` graph and a compact binary BPE table (`LTOK` v1, cutting tokenizer load to `~0.5 ms`) into `~/.cache/lacuna/runtime_cache/` (LRU-pruned to 4 entries per type).
    * **Standalone Rust CLI (`21 MB`):** Statically linked ONNX Runtime + parallel tokenizer/ORT loading (`~350 ms` cold on Apple M5 Pro) + parallel multi-chunk scanning + progressive-wave fail-fast `BLOCK` short-circuiting (`[0..2) → [2..8) → [8..n)` + wave-boundary seam scan, cutting 50 KB early-secret `BLOCK` latency `4.4–5.1×`), verified for exact parity with the zero-PyTorch Python runtime.
@@ -25,9 +25,9 @@ For full 23-suite benchmark numbers and quantitative ablations, see [BENCHMARKS.
 
 ---
 
-## 2. Iterative Training Pipeline (`Rounds 0–20`)
+## 2. Iterative Training Pipeline (`Rounds 0–21`)
 
-Rather than patching failures with regexes, Lacuna was trained across **20 iterative rounds** on a single Apple M5 Pro (64 GB), enforcing a strict **0 SHA-256 overlap** lock against all 23 evaluation suites (`eval/suite_manifest.json`) at every step:
+Rather than patching failures with regexes, Lacuna was trained across **21 iterative rounds** on a single Apple M5 Pro (64 GB), enforcing a strict **0 SHA-256 overlap** lock against all 23 evaluation suites (`eval/suite_manifest.json`) at every step:
 
 1. **Multi-Family Local MoE Red-Teaming (`Rounds 1–4`):** Offline Apple MLX sparring models (`Qwen3-Coder-30B-A3B` + `Gemma-4-26B-A4B`) generated obfuscated secrets, multilingual prompts, and decoys targeting the active model's failures.
 2. **Live Failure Mining (`Rounds 5–10`):** Each round scored unseen disjoint code, developer threads, financial PII, and contrastive edge cases to harvest and upweight false negatives and false positives.
@@ -52,6 +52,11 @@ Rather than patching failures with regexes, Lacuna was trained across **20 itera
    * Trained a 2-epoch 7-bit `reduce_range=True` LwF-QAT + decoupled L2-SP (`wd_sp=1.5`) model (`src/training/run_gen20_public_fp.py`) on `25,575` zero-leakage rows (`15,500` `v10` teacher-anchored replay + `10,075` new rows combining `Tamarillo/qwen3_train`, full multi-KB sliding-window `CredDetX dev` chunks, hard-mined `UltraChat 200k` + fresh `Nemotron-PII` positives/negatives paired 1:1 against standard dummy PCI test cards, `qwalora/secret-scanner-blind-spots`, and 8 targeted contrastive families covering bare zero-context UUID/SHA/crypto addresses, OAuth callbacks & analytics cookies, Turkish passwords, lowercase JSON passwords, inline-comment keys, and exact DB URI / trailing-symbol / Google OAuth refresh token boundaries), then merged an **`80/20` same-basin soup** (`0.80 × gen_20e + 0.20 × v10`) with validation-NLL rubric temperature calibration (`T = 1.70`).
    * Cut `Agent-Core` (13 suites) average FPR by **72%** (`2.32% → 0.65%`) while lifting Macro F1 to **98.98%** (`+1.00%`), drove `CredData` to **99.2% F1 / 0.0% FPR**, swept `X9`, `X10`, `X11`, `X12`, and blind `X13` at **100.0% F1 / 0.0% FPR**, cut 0-span rubric-only FPs by **67%** (`12 → 4`), and set new highs on `Blind-7` (**82.09%**, with `X2` Arthur-AI at `94.4%` F1 / `5.8%` FPR and `X5` CredDetX at `97.2%` F1 / `2.7%` FPR), `All-16` Macro F1 (**89.41%**), and `All-16` Exact Span F1 (**74.14%**).
 
+9. **Wild-Clean FP Hardening + Long-Haystack + Multilingual Rebalance (`Round 21 / v1.7.0` / Model `v13`):**
+   * Built `src/training/run_gen21_wild_clean.py` on the refactored shared LwF-QAT training library (`src/training/common.py`, `src/training/trainer.py`) using foundation-preserving replay (`21,020` `v12` teacher-anchored replay rows retaining 100% of `v10` foundation + public corpora) plus `4,424` strictly 50/50 concept-first contrastives across 6 families: structured JSON `cache_key`/cursors, cloud KMS ARNs/IaC, SQL `usr_` entity IDs + password-hash seeds, CI/pytest run UUIDs, 8 non-English training languages (`de,fr,es,pt,ja,ko,zh,tr` — restoring corpus non-English share from `16.3%` to `26.8%` while keeping `nl`/`pl` strictly held out zero-shot), and multi-KB haystacks with ~35% mid-document `~650`-char continuation negative slices matching `chunk_chars = 650` and zero truncated positive spans at `max_length = 640`.
+   * Trained 2 epochs of 7-bit `reduce_range=True` 4-way LwF-QAT + decoupled L2-SP (`wd_sp=2.2`, `lr_encoder=5e-6`, `fused_byte_acc=100.00%`) and merged a **`70/30` same-basin soup** (`0.70 × gen21_raw + 0.30 × v12`, `T = 1.644`).
+   * Passed all 23 locked suites (`+90 fixed / -21 regressed`, net `+69`), slashing **`X14`** wild clean-world false alarms by **96.25%** (`8.00% → 0.30%` FPR, `0` 0-span FPs), hitting **100.0% F1 / 0.0% FPR / 100.0% Pair Acc / 97.0% Exact** on **`X15`** 2–18 KB haystacks, cutting total 0-span rubric-only FPs across all 23 suites by **62%** (`13 → 5`), lifting cross-lingual canary recall to `9/9` (`0/15` benign FPs), and tightening x86_64 AVX2 per-tensor quantization parity `5.8×` (`0.105 → 0.018`).
+
 | Round / Release | Architectural & Training Milestone |
 | :--- | :--- |
 | **Rounds 0–4** | Synthetic seed → hard-negative mining → multi-family MLX MoE red-teaming |
@@ -70,6 +75,7 @@ Rather than patching failures with regexes, Lacuna was trained across **20 itera
 | **Round 19 (`v1.4.0` / `v10`)** | AI-agent runtime 4-way LwF-QAT (public vendor IDs, minified JS, prompt traps, PFX/fallback/Azure recall) + `0.75` 0-span rubric gate + `X11` suite |
 | **Round 20 (`v1.5.0` / `v11`)** | Public-dataset + coding-agent breadth 4-way LwF-QAT (`Tamarillo`, `CredDetX`, `UltraChat`, `Nemotron-PII`, `qwalora`, 8 contrastive families) + `80/20` soup + NLL temperature calibration (`T=1.70`) + `X12`/`X13` suites |
 | **Tier-1 Opts (`v1.6.0` / `v12`)** | Bit-exact ONNX graph cleanup (`CharCNNFusion` `Conv2d` + 66 GeGLU/RoPE half-`Split` fusions pruning 1,012 dead nodes, `308.1 MB`), progressive-wave fail-fast `BLOCK` (`4.4–5.1×` faster 50 KB early-secret blocking), and `@file`/MCP plugin upgrades |
+| **Round 21 (`v1.7.0` / `v13`)** | Foundation-preserving 4-way LwF-QAT (`25,444` rows, `26.8%` non-English, 6 wild-clean & haystack contrastive families) + `70/30` soup (`T=1.644`): `X14` FPR `8.00% → 0.30%` (`0` 0-span FPs), `X15` `100.0%` F1 / `0.0%` FPR / `97.0%` Exact, `0.018` x86_64 AVX2 parity |
 
 ---
 
@@ -88,7 +94,7 @@ Rather than patching failures with regexes, Lacuna was trained across **20 itera
 │   │   ├── redactor.py           # Reversible redactor, RedactionVault & SHA-256 auditor
 │   │   ├── taxonomy.py           # 10 span classes (21 BIO tags), 4 rubric flags & PolicyConfig
 │   │   └── pure_neural_engine.py # Optional PyTorch GPU/MPS backend
-│   └── training/                 # Shared LwF-QAT library (`common.py`, `trainer.py`), `OnlineInvarianceAugmentor` & Gen 20 recipe
+│   └── training/                 # Shared LwF-QAT library (`common.py`, `trainer.py`), `OnlineInvarianceAugmentor` & Gen 20–21 recipes
 ├── rust-cli/                     # Standalone 21 MB native Rust CLI (`lacuna`, `--serve`, Python parity, `cargo test` unit suite)
 ├── plugins/                      # Native pre-inference plugins (all using warm `lacuna --serve`)
 │   ├── claude-code/              # Claude Code Mod (CLI, Claude Desktop Code tab, VS Code) + 24 Bun CI tests
@@ -97,10 +103,10 @@ Rather than patching failures with regexes, Lacuna was trained across **20 itera
 ├── .claude-plugin/               # Claude Code plugin marketplace catalog
 ├── .agents/plugins/              # OpenAI Codex plugin marketplace catalog
 ├── eval/                         # 23 locked zero-leakage suites (incl. X14 wild-clean & X15 2-18 KB haystack), suite_manifest.json & regression_gate.py
-├── tests/                        # 178 zero-xfail Python tests (unit, syntax, agent runtime, X12-X15, Bash context, cross-CPU parity, cross-lingual canary, Rust parity, Codex plugin)
+├── tests/                        # 179 zero-xfail Python tests (unit, syntax, agent runtime, X12-X15, Bash context, cross-CPU parity, cross-lingual canary, Rust parity, Codex plugin)
 ├── website/                      # Static landing page (https://getlacuna.dev/)
 ├── docs/                         # Usage & architecture guides
-├── checkpoints/v12_onnx/         # Exported v12 ONNX bundle (308.1 MB, gitignored)
+├── checkpoints/v13_onnx/         # Exported v13 ONNX bundle (308.1 MB, gitignored)
 ├── Formula/lacuna.rb             # Homebrew Tap formula
 ├── Dockerfile                    # Slim zero-PyTorch CPU container
 ├── Makefile                      # Install, build, export, test, benchmark & gate targets
