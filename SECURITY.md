@@ -14,7 +14,7 @@ Lacuna sits at the pre-inference boundary to guard prompts, file reads, shell ou
 
 ## Threat Model & Known Non-Goals
 
-* **Probabilistic ML detection:** While Pure-Neural `v1.9.0` (Model `v15`, `mmBERT-base`) achieves `97.6%–100%` recall and `0.0%` FPR across real GitHub code, agentic prompts, and edge benchmarks, `99.8%–100.0%` F1 (`99.5%–100.0%` Strict Pair Accuracy) across `X9`, `X10`, `X11`, `X12`, blind `X13`, and 2.8–8.8 KB `X15` haystacks, `0.00%` FPR on 1,000 wild clean turns (`X14`), `0.50%` FPR (`0.16 FPs/100KB`, `0.0%` FPR on real `git show` diffs) across 1,000 real unedited OSS files/diffs (`X17`, 3.2 MB), `98.7%` F1 (`0.7%` FPR) on `X16` adversarial hardening (multi-chunk 2048/4096-bit PEMs, Web3 seeds, obfuscated pipes, modern infra, financial PII, 12–24 KB & non-Latin scripts), and `94.7%–100.0%` F1 on blind third-party prompts, multi-KB docs, context secrets, and lookalikes, no ML model is 100% infallible against adversarial steganography or custom encryption. Use Lacuna as a high-precision preventive layer alongside least-privilege IAM, short-lived tokens, and secret managers.
+* **Probabilistic ML detection:** While Pure-Neural `v1.10.0` (Model `v16`, `mmBERT-base`) achieves `97.2%–100%` recall and `0.0%` FPR across real GitHub code, agentic prompts, and edge benchmarks, `100.0%` F1 (`100.0%` Strict Pair Accuracy) across `X9`, `X10`, `X11`, `X12`, blind `X13`, and 2.8–8.8 KB `X15` haystacks, `0.00%` FPR on 1,000 wild clean turns (`X14`), `0.50%` FPR (`0.16 FPs/100KB`, `0.0%` FPR on real `git show` diffs) across 1,000 real unedited OSS files/diffs (`X17`, 3.2 MB), `99.3%` F1 (`0.7%` FPR, `98.7%` Pair Acc) on `X16` adversarial hardening (multi-chunk 2048/4096-bit PEMs, Web3 seeds, obfuscated pipes, modern infra, financial PII, 12–24 KB & non-Latin scripts), `99.5%` F1 (`0.8%` FPR, `98.9%` Pair Acc, `99.0%` Exact, `0.33%` Pos Flip, `0.33%` Boundary Drift) on `X18` metamorphic surface-form & perturbation invariance, and `94.7%–100.0%` F1 on blind third-party prompts, multi-KB docs, context secrets, and lookalikes, no ML model is 100% infallible against adversarial steganography or custom encryption. Use Lacuna as a high-precision preventive layer alongside least-privilege IAM, short-lived tokens, and secret managers.
 * **No live provider validation/revocation:** By design, Lacuna never transmits detected secrets to external vendor APIs. If a real secret is detected, rotate and revoke it immediately.
 
 ---
@@ -25,7 +25,7 @@ Please **do not** open a public GitHub issue for security vulnerabilities (inclu
 
 Instead, report vulnerabilities privately via **GitHub Security Advisories** ("Report a vulnerability" in the repository's **Security** tab) and include:
 * A minimal synthetic reproduction (never submit real production credentials),
-* Affected version / model bundle (`v1.9.0` / `model-v15`, etc.),
+* Affected version / model bundle (`v1.10.0` / `model-v16`, etc.),
 * Expected vs. observed behavior.
 
 We aim to acknowledge security reports within **48 hours** and publish fixes with regression tests promptly.

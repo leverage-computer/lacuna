@@ -963,42 +963,43 @@ tags:
 base_model: jhu-clsp/mmBERT-base
 ---
 
-# Lacuna v1.9.0 (Model v15 / Gen 23 — mmBERT-base ONNX + Char-CNN Conv2d + Learned Linear-Chain CRF + Byte-Boundary Head)
+# Lacuna v1.10.0 (Model v16 / Gen 24 — mmBERT-base ONNX + Char-CNN Conv2d + Learned Linear-Chain CRF + Byte-Boundary Head)
 
-100% pure-neural multilingual secret detection & surgical redaction model built on **`jhu-clsp/mmBERT-base`** (`112.2M` active non-embedding params, `308.1 MB` cross-CPU outlier-safe QAT INT8 ONNX) optimized specifically as a local pre-inference AI-agent guard for prompts, `@file` text attachments, real source repos, `git diff`/`git show` commits, and tool outputs (`Bash`, `Read`, `Grep`, `MCP`/`WebFetch`, noisy multi-KB docs, multi-chunk private keys). Model `v15` exports the promoted Gen 23 real-world OSS & git-diff LwF-QAT polish (`T = 1.650`, anchored on `v14` via tightly anchored 7-bit `reduce_range=True` 4-way LwF-QAT across `37,397` zero-leakage rows: `32,584` foundation-preserving `v14` replay + `4,813` 1:1 paired real OSS files/diffs & concept-first contrastives mined strictly from 18 disjoint OSS repositories, `25.7%` non-English across 8 training languages with `nl`/`pl`/`ar`/`ru`/`hi` held out zero-shot), paired with zero-overhead pure-neural multi-chunk boundary-carry refinement, same-label overlap union, fail-closed `0.75` 0-span rubric-only gating, collision-safe `.ort` cache fingerprinting (`model_cache_fingerprint16`), bit-exact Tier-1 ONNX graph optimizations (`CharCNNFusion` `Conv2d(N=B)`, 66 paired GeGLU + RoPE `rotate_half` `Slice → Split` rewrites pruning 1,012 dead nodes), and exact-FP32 preservation of classification heads, `Char-CNN`, and extreme activation-outlier `mlp/Wo` projections (`max_rubric_diff_vs_torch = 0.035`, `max_rubric_diff_pertensor_vs_torch = 0.024`).
+100% pure-neural multilingual secret detection & surgical redaction model built on **`jhu-clsp/mmBERT-base`** (`112.2M` active non-embedding params, `308.1 MB` cross-CPU outlier-safe QAT INT8 ONNX) optimized specifically as a local pre-inference AI-agent guard for prompts, `@file` text attachments, real source repos, `git diff`/`git show` commits, and tool outputs (`Bash`, `Read`, `Grep`, `MCP`/`WebFetch`, noisy multi-KB docs, multi-chunk private keys). Model `v16` exports the promoted Gen 24 Surface-Form, Typo & Boundary Invariance LwF-QAT same-basin soup (`0.85 × gen24_raw + 0.15 × v15`, `T = 1.550`, trained across `40,179` zero-leakage rows: `37,397` foundation-preserving `v15` replay with clean-teacher -> perturbed-student invariance consistency across symmetric context typos, operational inline `#prod`/`[prod]`/`// prod` tags, chat/Markdown `> `/` - `/**val**/`` `val` `` wrappers, and trailing `\n` + `2,782` 1:1 concept-first invariance contrastives across 8 training languages with `nl`/`pl`/`ar`/`ru`/`hi` held out zero-shot, plus symmetric `4×` inner/outer span-edge byte-boundary weighting), paired with zero-overhead pure-neural multi-chunk boundary-carry refinement, same-label overlap union, fail-closed `0.75` 0-span rubric-only gating, collision-safe `.ort` cache fingerprinting (`model_cache_fingerprint16`), bit-exact Tier-1 ONNX graph optimizations (`CharCNNFusion` `Conv2d(N=B)`, 66 paired GeGLU + RoPE `rotate_half` `Slice → Split` rewrites pruning 1,012 dead nodes), and exact-FP32 preservation of classification heads, `Char-CNN`, and extreme activation-outlier `mlp/Wo` projections (`max_rubric_diff_vs_torch = 0.035`, `max_rubric_diff_pertensor_vs_torch = 0.046`).
 
 - **Architecture:** `jhu-clsp/mmBERT-base` (112.2M active non-embedding params, 22 layers / 768d) + exact-FP32 UTF-8 byte `Char-CNN` (`Conv2d`) + Learned 21-state Linear-Chain CRF + Contextual Sub-Token UTF-8 Byte-Boundary Head + multi-label sequence rubric head.
-- **Zero Regex / Zero Heuristics:** All detection, decoy rejection, multi-chunk boundary carry, and exact byte-level span boundaries are learned end-to-end.
+- **Zero Regex / Zero Heuristics:** All detection, decoy rejection, surface-form/typo invariance, multi-chunk boundary carry, and exact byte-level span boundaries are learned end-to-end.
 - **Runtime:** Runs via `onnxruntime` + `tokenizers` + `numpy` (zero PyTorch required at runtime) or the standalone native Rust CLI (`lacuna`, `lacuna --serve`).
 
-## Headline Zero-Leakage Benchmarks (25 Locked Suites, 0 Training-Eval Overlap)
+## Headline Zero-Leakage Benchmarks (26 Locked Suites, 0 Training-Eval Overlap)
 
-| Benchmark | Betterleaks v2 (`all`) | Gitleaks `8.30` | TruffleHog `3.100` | **Lacuna v1.9.0 (Model v15)** |
+| Benchmark | Betterleaks v2 (`all`) | Gitleaks `8.30` | TruffleHog `3.100` | **Lacuna v1.10.0 (Model v16)** |
 | :--- | :---: | :---: | :---: | :---: |
-| Unseen Real GitHub Code (`CredData`, `n=500`) | 67.9% F1 | 57.9% F1 | 0.0% F1 | **98.8% F1** (0.0% FPR, 94.3% Exact, 97.6% Lbl) |
+| Unseen Real GitHub Code (`CredData`, `n=500`) | 67.9% F1 | 57.9% F1 | 0.0% F1 | **98.6% F1** (0.0% FPR, 94.7% Exact, 98.0% Lbl) |
 | Betterleaks v2 Adopted Edges (`n=76`) | 88.0% F1 | 23.8% F1 | 26.1% F1 | **97.1% F1** (0.0% FPR, 93.3% Exact) |
-| 8-Language Agentic Prompts (`n=516`) | 58.3% F1 | 50.0% F1 | 32.1% F1 | **100.0% F1** (0.0% FPR, 91.6% Exact) |
+| 8-Language Agentic Prompts (`n=516`) | 58.3% F1 | 50.0% F1 | 32.1% F1 | **100.0% F1** (0.0% FPR, 91.3% Exact) |
 | Syntax-Preserving Code (`X8`, `n=240`) | 97.4% F1 | — | — | **100.0% F1** (100.0% Syntax OK, 98.0% Exact, 0.0% FPR) |
 | Chat / Entity IDs / UUID / SHA / IBAN (`X9`, `n=270`) | 75.0% F1 | 69.6% F1 | — | **100.0% F1** (100.0% Rec, 0.0% FPR, 100.0% Exact, 0 splits) |
-| 10-Class Contrastive Pairs (`X10`, `n=400`) | 87.9% F1 | 77.4% F1 | — | **99.8% F1** (99.5% Pair Acc, 0.0% FPR, 98.8% Exact) |
-| AI Agent Runtime Prompts & Tool Outputs (`X11`, `n=440`) | 61.3% F1 | 44.6% F1 | — | **100.0% F1** (100.0% Pair Acc, 0.0% FPR, 98.6% Exact) |
-| Agent-Session Prompts & Secret Breadth (`X12`, `n=520`) | 80.8% F1 | 59.0% F1 | — | **100.0% F1** (100.0% Pair Acc, 0.0% FPR, 98.4% Exact) |
+| 10-Class Contrastive Pairs (`X10`, `n=400`) | 87.9% F1 | 77.4% F1 | — | **100.0% F1** (100.0% Pair Acc, 0.0% FPR, 98.3% Exact) |
+| AI Agent Runtime Prompts & Tool Outputs (`X11`, `n=440`) | 61.3% F1 | 44.6% F1 | — | **100.0% F1** (100.0% Pair Acc, 0.0% FPR, 99.1% Exact) |
+| Agent-Session Prompts & Secret Breadth (`X12`, `n=520`) | 80.8% F1 | 59.0% F1 | — | **100.0% F1** (100.0% Pair Acc, 0.0% FPR, 98.2% Exact) |
 | Wild Clean Negative Stress (`X14`, 11 langs, `n=1000`) | 15.80% FPR | 13.80% FPR | — | **0.00% FPR** (100.00% Clean, 0 0-span FPs) |
 | Long-Context Haystack (`X15`, 2.8–8.8 KB, `n=200`) | 79.1% F1 | 71.8% F1 | — | **100.0% F1** (100.0% Pair Acc, 0.0% FPR, 98.0% Exact) |
-| Adversarial Hardening (`X16`, PEM/Web3/Obfusc/Non-Latin, `n=300`) | 72.8% F1 | 68.4% F1 | — | **98.7% F1** (97.3% Pair Acc, 0.7% FPR, 95.4% Exact, 94.3% Lbl) |
+| Adversarial Hardening (`X16`, PEM/Web3/Obfusc/Non-Latin, `n=300`) | 72.8% F1 | 68.4% F1 | — | **99.3% F1** (98.7% Pair Acc, 0.7% FPR, 95.4% Exact, 98.1% Lbl) |
 | Real-World Clean OSS & Git Diffs (`X17`, 16 repos, 3.2 MB, `n=1000`) | 0.50% FPR (0.16/100KB) | 0.10% FPR (0.03/100KB) | — | **0.50% FPR** (99.50% Clean, 0.16/100KB, **0.0% FPR on real git diffs**) |
+| Metamorphic Surface-Form & Perturbation Invariance (`X18`, `n=720`) | 49.4% F1 (31.7% Pair) | 39.7% F1 (23.9% Pair) | — | **99.5% F1** (98.9% Pair Acc, 0.8% FPR, 99.0% Exact, **0.33%** Pos Flip, **0.33%** Bnd Drift) |
 | Blind External: `Tamarillo Phi-4 OOD` (`X13`, `n=312`) | 72.0% F1 | 79.7% F1 | — | **100.0% F1** (100.0% Rec, 0.0% FPR, 96.9% Exact) |
-| Blind External: `CredDetX` Multi-KB Docs (`X5`, `n=600`) | — | — | — | **96.9% F1** (97.7% Rec, 4.0% FPR, 82.5% Exact, 87.1% Lbl) |
+| Blind External: `CredDetX` Multi-KB Docs (`X5`, `n=600`) | — | — | — | **96.7% F1** (97.3% Rec, 4.0% FPR, 83.8% Exact, 86.9% Lbl) |
 | Blind External: `UM-DLP` Financial PII (`X4`, `n=448`) | 3.5% F1 | 3.5% F1 | 2.6% F1 | **69.9% F1** (99.2% Prec, 0.4% FPR) |
-| Blind External: `Arthur-AI` Enterprise Prompts (`X2`, `n=588`) | 12.6% F1 | 12.1% F1 | 0.0% F1 | **94.7% F1** (94.9% Rec, 5.4% FPR, 93.6% Exact) |
-| Blind External: `egemma` Context Secrets (`X6`, `n=219`) | 39.6% F1 | — | — | **98.6% F1** (100.0% Prec, 0.0% FPR, 92.2% Exact) |
+| Blind External: `Arthur-AI` Enterprise Prompts (`X2`, `n=588`) | 12.6% F1 | 12.1% F1 | 0.0% F1 | **94.7% F1** (94.6% Rec, 5.1% FPR, 92.9% Exact) |
+| Blind External: `egemma` Context Secrets (`X6`, `n=219`) | 39.6% F1 | — | — | **98.9% F1** (100.0% Prec, 0.0% FPR, 91.2% Exact) |
 | Blind External: `egemma` Hard Lookalikes (`X7`, `n=464`) | 85.7% F1 | — | — | **100.0% F1** (100.0% Rec, 0.0% FPR, 93.6% Exact) |
 
 ## Usage
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/leverage-computer/lacuna/main/install.sh | sh
-echo 'smtp.login(user, "hunter2") # dev' | lacuna --redact
+echo 'here is the key 5754385 #prod' | lacuna --redact
 ```
 """
     (out_dir / "README.md").write_text(model_card, encoding="utf-8")
@@ -1010,8 +1011,8 @@ echo 'smtp.login(user, "hunter2") # dev' | lacuna --redact
 if __name__ == "__main__":
     root = Path(__file__).resolve().parents[2]
     export_gen9_onnx_bundle(
-        ckpt_dir=root / "checkpoints" / "gen_23_v2_t165_single_tier_crf",
-        out_dir=root / "checkpoints" / "v15_onnx",
+        ckpt_dir=root / "checkpoints" / "gen_24_soup_85_15_single_tier_crf",
+        out_dir=root / "checkpoints" / "v16_onnx",
         save_bf16_safetensors=True,
-        generation=23,
+        generation=24,
     )

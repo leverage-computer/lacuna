@@ -26,6 +26,7 @@ from transformers import AutoTokenizer, get_cosine_schedule_with_warmup
 
 from lacuna.crf_model import (
     PureNeuralMMBertCRF,
+    build_token_char_ids,
     disable_qat_fake_int8,
     enable_qat_fake_int8,
 )
@@ -70,6 +71,11 @@ class LwFQatConfig:
     p_newline: float = 0.22
     p_symbol_pw: float = 0.06
     p_punct: float = 0.04
+    p_typo: float = 0.0
+    p_inline_tag: float = 0.0
+    p_wrapper: float = 0.0
+    invariance_gt_weight: float = 0.35
+    invariance_rub_kd_weight: float = 3.00
     val_seed: int = 2026122699
     epoch_seed_base: int = 2010
 
@@ -89,6 +95,59 @@ def interpolate_state_dicts(
         else:
             out[k] = v
     return out
+
+
+def _pack_clean_teacher_inputs(
+    clean_items: list[dict[str, Any]],
+    pad_id: int,
+    max_chars: int = 16,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Pad clean unperturbed `(input_ids, attention_mask, char_ids)` for clean-teacher rubric consistency."""
+    max_len = max(len(x["input_ids"]) for x in clean_items)
+    n = len(clean_items)
+    ids = np.full((n, max_len), pad_id, dtype=np.int64)
+    mask = np.zeros((n, max_len), dtype=np.int64)
+    cids = np.full((n, max_len, max_chars), 256, dtype=np.int64)
+    for i, item in enumerate(clean_items):
+        ln = len(item["input_ids"])
+        ids[i, :ln] = item["input_ids"]
+        mask[i, :ln] = item["attention_mask"]
+        cids[i, :ln] = item["char_ids"]
+    return ids, mask, cids
+
+
+def _encode_clean_teacher_item(
+    text: str,
+    tokenizer: Any,
+    max_length: int,
+    max_chars: int = 16,
+) -> dict[str, Any]:
+    enc = tokenizer(
+        text,
+        truncation=True,
+        max_length=max_length,
+        return_offsets_mapping=True,
+        add_special_tokens=True,
+    )
+    return {
+        "input_ids": enc["input_ids"],
+        "attention_mask": enc["attention_mask"],
+        "char_ids": build_token_char_ids(text, enc["offset_mapping"], max_chars=max_chars),
+    }
+
+
+def compute_rubric_kd_loss(
+    student_logits: torch.Tensor,
+    teacher_logits: torch.Tensor,
+    kd_temp: float,
+) -> torch.Tensor:
+    """Temperature-scaled multi-label Bernoulli KL divergence on the 4-dim sequence rubric head."""
+    s_rub = student_logits.float()
+    tp = torch.sigmoid(teacher_logits.float() / kd_temp)
+    return -(
+        tp * F.logsigmoid(s_rub / kd_temp)
+        + (1.0 - tp) * F.logsigmoid(-s_rub / kd_temp)
+    ).mean() * (kd_temp ** 2)
 
 
 def train_lwf_qat_generation(
@@ -156,18 +215,36 @@ def train_lwf_qat_generation(
     va_raw = [ex for idx, ex in enumerate(all_rows) if idx in val_set]
 
     def _build_ds(rows: list[TrainExample], aug: OnlineInvarianceAugmentor | None, seed: int) -> CharBoundaryDataset:
-        if aug is not None:
-            if keep_raw_fn is not None:
-                keep_raw = [ex for ex in rows if keep_raw_fn(ex)]
-                to_aug = [ex for ex in rows if not keep_raw_fn(ex)]
-                aug_rows = keep_raw + aug.augment_corpus(to_aug, seed=seed)
+        aug_rows: list[TrainExample] = []
+        row_kinds: list[int] = []
+        clean_texts: list[str | None] = []
+        rng = random.Random(seed)
+
+        for ex in rows:
+            base_rk = row_kind_fn(ex)
+            if aug is not None and (keep_raw_fn is None or not keep_raw_fn(ex)):
+                aug_ex, changed = aug.augment_example_with_meta(ex, rng)
             else:
-                aug_rows = aug.augment_corpus(rows, seed=seed)
-        else:
-            aug_rows = rows
+                aug_ex, changed = ex, False
+
+            if base_rk == 0 and changed:
+                # Perturbed Replay (row_kind = 2): clean-teacher rubric consistency + shifted GT BIO/CRF/char
+                aug_rows.append(aug_ex)
+                row_kinds.append(2)
+                clean_texts.append(ex.text)
+            else:
+                aug_rows.append(aug_ex)
+                row_kinds.append(base_rk)
+                clean_texts.append(None)
+
         ds = CharBoundaryDataset(aug_rows, tokenizer, max_length=cfg.max_length)
-        for item, ex in zip(ds.items, aug_rows):
-            item["row_kind"] = row_kind_fn(ex)
+        for item, rk_val, clean_txt in zip(ds.items, row_kinds, clean_texts):
+            item["row_kind"] = rk_val
+            item["clean_teacher_item"] = (
+                _encode_clean_teacher_item(clean_txt, tokenizer, max_length=cfg.max_length)
+                if clean_txt is not None
+                else None
+            )
         return ds
 
     base_collate = make_char_boundary_collate(tokenizer.pad_token_id)
@@ -175,6 +252,12 @@ def train_lwf_qat_generation(
     def collate(batch: list[dict[str, Any]]) -> dict[str, Any]:
         out = base_collate(batch)
         out["row_kind"] = torch.tensor([int(x.get("row_kind", 0)) for x in batch], dtype=torch.long)
+        clean_items = [x["clean_teacher_item"] for x in batch if int(x.get("row_kind", 0)) == 2 and x.get("clean_teacher_item") is not None]
+        out["_clean_inv_inputs"] = (
+            _pack_clean_teacher_inputs(clean_items, pad_id=tokenizer.pad_token_id)
+            if clean_items
+            else None
+        )
         return out
 
     va_ds = _build_ds(va_raw, None, seed=2000)
@@ -204,6 +287,9 @@ def train_lwf_qat_generation(
         p_newline=cfg.p_newline,
         p_symbol_pw=cfg.p_symbol_pw,
         p_punct=cfg.p_punct,
+        p_typo=cfg.p_typo,
+        p_inline_tag=cfg.p_inline_tag,
+        p_wrapper=cfg.p_wrapper,
     )
     ep1_ds = _build_ds(tr_raw, augmentor, seed=cfg.epoch_seed_base + 1)
     n_batches_ep = len(
@@ -212,23 +298,36 @@ def train_lwf_qat_generation(
     total_steps = math.ceil(n_batches_ep / cfg.grad_accum) * cfg.epochs
     scheduler = get_cosine_schedule_with_warmup(optimizer, max(30, int(0.08 * total_steps)), total_steps)
 
-    kind_counts = Counter(row_kind_fn(ex) for ex in tr_raw)
+    kind_counts = Counter(int(item["row_kind"]) for item in ep1_ds.items)
     print(
         f"[Gen {cfg.generation} LwF-QAT] Prep {time.perf_counter()-t0:.1f}s | wrapped={n_wrapped} (7-bit reduce_range) | "
-        f"train={len(tr_raw)} (replay={kind_counts[0]}, new={kind_counts[1]}) "
+        f"train={len(tr_raw)} (replay_clean={kind_counts[0]}, replay_inv={kind_counts[2]}, new={kind_counts[1]}) "
         f"val={len(va_raw)} epochs={cfg.epochs} wd_sp={cfg.wd_sp} T_init={anchor_temp:.3f}",
         flush=True,
     )
 
-    def _run_teacher_on_replay(batch: dict[str, Any]) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+    def _run_teacher_on_replay(
+        batch: dict[str, Any],
+    ) -> tuple[tuple[np.ndarray, np.ndarray, np.ndarray] | None, np.ndarray | None]:
+        rep_out: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None
         rep_np = (batch["row_kind"] == 0).numpy()
-        if not rep_np.any():
-            return None
-        ids_np = batch["input_ids"].numpy()[rep_np].astype(np.int64)
-        mask_np = batch["attention_mask"].numpy()[rep_np].astype(np.int64)
-        cids_np = batch["char_ids"].numpy()[rep_np].astype(np.int64)
-        outs = teacher_sess.run(None, {"input_ids": ids_np, "attention_mask": mask_np, "char_ids": cids_np})
-        return outs[0].astype(np.float32), outs[1].astype(np.float32), outs[2].astype(np.float32)
+        if rep_np.any():
+            ids_np = batch["input_ids"].numpy()[rep_np].astype(np.int64)
+            mask_np = batch["attention_mask"].numpy()[rep_np].astype(np.int64)
+            cids_np = batch["char_ids"].numpy()[rep_np].astype(np.int64)
+            outs = teacher_sess.run(None, {"input_ids": ids_np, "attention_mask": mask_np, "char_ids": cids_np})
+            rep_out = (outs[0].astype(np.float32), outs[1].astype(np.float32), outs[2].astype(np.float32))
+
+        inv_rub: np.ndarray | None = None
+        clean_inv = batch.get("_clean_inv_inputs")
+        if clean_inv is not None:
+            c_ids_np, c_mask_np, c_cids_np = clean_inv
+            inv_outs = teacher_sess.run(
+                None,
+                {"input_ids": c_ids_np, "attention_mask": c_mask_np, "char_ids": c_cids_np},
+            )
+            inv_rub = inv_outs[1].astype(np.float32)
+        return rep_out, inv_rub
 
     t_start = time.perf_counter()
     with ThreadPoolExecutor(max_workers=1) as pool:
@@ -263,10 +362,13 @@ def train_lwf_qat_generation(
                     next_batch = None
                     next_fut = None
 
-                teacher_out = curr_fut.result() if curr_fut is not None else None
-                micros = split_microbatches(curr_batch, max_tok_budget=cfg.max_tok_budget)
+                teacher_pair = curr_fut.result() if curr_fut is not None else (None, None)
+                teacher_out, inv_teacher_rl = teacher_pair
+                mb_source = {k: v for k, v in curr_batch.items() if k != "_clean_inv_inputs"}
+                micros = split_microbatches(mb_source, max_tok_budget=cfg.max_tok_budget)
                 b_tot = curr_batch["input_ids"].shape[0]
                 rep_offset = 0
+                inv_offset = 0
                 step_base = step_char = step_kl = 0.0
 
                 for mb in micros:
@@ -282,7 +384,9 @@ def train_lwf_qat_generation(
 
                     rep_m = rk == 0
                     new_m = rk == 1
+                    inv_m = rk == 2
                     n_rep_mb = int(rep_m.sum().item())
+                    n_inv_mb = int(inv_m.sum().item())
 
                     with torch.amp.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=(device.type == "mps")):
                         em, r_l, c_logits = model.forward_with_char_boundaries(ids, mask, char_ids=c_ids)
@@ -303,6 +407,14 @@ def train_lwf_qat_generation(
                         base_loss = base_loss + cfg.replay_gt_weight * rb
                         char_loss = char_loss + cfg.replay_gt_weight * rc
 
+                    if inv_m.any():
+                        _, inv_span, inv_rub_gt = model.compute_loss(em[inv_m], r_l[inv_m], bio_y[inv_m], rub_y[inv_m], mask[inv_m])
+                        ic = compute_char_boundary_loss(c_logits[inv_m], c_tgt[inv_m], c_msk[inv_m], bio_y[inv_m])
+                        # Keep hard rubric GT gentle (matching `replay_gt_weight`) so clean-teacher rubric KL
+                        # preserves soft decoy/PII calibration while span/CRF/char learn exact shifted boundaries.
+                        base_loss = base_loss + cfg.invariance_gt_weight * inv_span + cfg.replay_gt_weight * inv_rub_gt
+                        char_loss = char_loss + cfg.invariance_gt_weight * ic
+
                     kl_total = em.sum() * 0.0
                     if teacher_out is not None and n_rep_mb > 0:
                         t_em_np, t_rl_np, t_ch_np = teacher_out
@@ -321,12 +433,7 @@ def train_lwf_qat_generation(
                         else:
                             tok_kd = em.sum() * 0.0
 
-                        s_rub = r_l[rep_m].float()
-                        tp = torch.sigmoid(t_rl / cfg.kd_temp)
-                        rub_kd = -(
-                            tp * F.logsigmoid(s_rub / cfg.kd_temp)
-                            + (1.0 - tp) * F.logsigmoid(-s_rub / cfg.kd_temp)
-                        ).mean() * (cfg.kd_temp ** 2)
+                        rub_kd = compute_rubric_kd_loss(r_l[rep_m], t_rl, cfg.kd_temp)
 
                         r_cmsk = c_msk[rep_m]
                         s_ch = c_logits[rep_m].float()
@@ -342,18 +449,29 @@ def train_lwf_qat_generation(
                             + F.mse_loss(model.crf.start_transitions.float(), anchor_start)
                             + F.mse_loss(model.crf.end_transitions.float(), anchor_end)
                         )
-                        kl_total = (
+                        kl_total = kl_total + (
                             cfg.tok_kd_weight * tok_kd
                             + cfg.rub_kd_weight * rub_kd
                             + cfg.char_kd_weight * char_kd
                             + cfg.crf_anchor_weight * crf_anchor
                         )
 
+                    if inv_teacher_rl is not None and n_inv_mb > 0:
+                        t_inv_rl = torch.from_numpy(inv_teacher_rl[inv_offset : inv_offset + n_inv_mb]).to(device)
+                        inv_offset += n_inv_mb
+                        inv_rub_kd = compute_rubric_kd_loss(r_l[inv_m], t_inv_rl, cfg.kd_temp)
+                        kl_total = kl_total + cfg.invariance_rub_kd_weight * inv_rub_kd
+
                     loss = (base_loss + 1.0 * char_loss + kl_total) * w
                     (loss / cfg.grad_accum).backward()
                     step_base += float(base_loss.item()) * w
                     step_char += float(char_loss.item()) * w
                     step_kl += float(kl_total.item()) * w
+
+                if teacher_out is not None:
+                    assert rep_offset == teacher_out[0].shape[0], "Replay teacher offset mismatch across microbatches"
+                if inv_teacher_rl is not None:
+                    assert inv_offset == inv_teacher_rl.shape[0], "Invariance teacher offset mismatch across microbatches"
 
                 run_base += step_base
                 run_char += step_char

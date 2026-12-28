@@ -3419,6 +3419,286 @@
       },
       "total_kb": 3203.6,
       "fps_per_100kb": 0.156
+    },
+    "x18-invariance": {
+      "description": "Locked X18: Metamorphic Surface-Form & Perturbation Invariance (720 rows / 360 pairs: 60 clean anchors x 6 views)",
+      "n": 720,
+      "lacuna": {
+        "name": "Lacuna (onnx, onnx-cpu)",
+        "total": 720,
+        "prompt_recall": 0.9611,
+        "prompt_precision": 0.9719,
+        "prompt_f1": 0.9665,
+        "benign_fpr": 0.0278,
+        "hard_negative_fpr": 0.0278,
+        "span_recall": 0.9583,
+        "span_precision": 0.9664,
+        "span_f1": 0.9623,
+        "p50_ms": 6.17,
+        "p95_ms": 11.29,
+        "bucket_scores": {
+          "pair:t0_clean:neg": 0.9833,
+          "pair:t0_clean:pos": 0.9833,
+          "pair:t1_trailing_nl:neg": 0.9833,
+          "pair:t1_trailing_nl:pos": 0.9833,
+          "pair:t2_inline_tag:neg": 0.9833,
+          "pair:t2_inline_tag:pos": 0.9667,
+          "pair:t3_inline_comment:neg": 0.9833,
+          "pair:t3_inline_comment:pos": 1.0,
+          "pair:t4_context_typo:neg": 0.9,
+          "pair:t4_context_typo:pos": 0.8667,
+          "pair:t5_chat_wrapper:neg": 1.0,
+          "pair:t5_chat_wrapper:pos": 0.9667
+        },
+        "language_recall": {
+          "de": 0.9167,
+          "en": 0.9458,
+          "es": 1.0,
+          "fr": 1.0,
+          "ja": 1.0,
+          "ko": 1.0,
+          "nl": 1.0,
+          "pl": 1.0,
+          "pt": 1.0,
+          "tr": 1.0,
+          "zh": 1.0
+        },
+        "exact_span_f1": 0.9093,
+        "zero_leak_rate": 0.9611,
+        "syntax_valid_rate": null,
+        "pair_accuracy": 0.9389,
+        "pair_total": 360,
+        "prompt_fp_ids": [
+          "x18_casual_short_04__t4_context_typo_neg",
+          "x18_casual_short_07__t4_context_typo_neg",
+          "x18_casual_short_10__t4_context_typo_neg",
+          "x18_casual_short_11__t4_context_typo_neg",
+          "x18_casual_short_12__t4_context_typo_neg",
+          "x18_ten_class_dev_16__t0_clean_neg",
+          "x18_ten_class_dev_16__t1_trailing_nl_neg",
+          "x18_ten_class_dev_16__t2_inline_tag_neg",
+          "x18_ten_class_dev_16__t3_inline_comment_neg",
+          "x18_ten_class_dev_16__t4_context_typo_neg"
+        ],
+        "prompt_fn_ids": [
+          "x18_casual_short_00__t4_context_typo_pos",
+          "x18_casual_short_00__t5_chat_wrapper_pos",
+          "x18_casual_short_01__t0_clean_pos",
+          "x18_casual_short_01__t1_trailing_nl_pos",
+          "x18_casual_short_01__t2_inline_tag_pos",
+          "x18_casual_short_01__t4_context_typo_pos",
+          "x18_casual_short_01__t5_chat_wrapper_pos",
+          "x18_casual_short_03__t4_context_typo_pos",
+          "x18_casual_short_04__t4_context_typo_pos",
+          "x18_casual_short_05__t2_inline_tag_pos",
+          "x18_casual_short_07__t4_context_typo_pos",
+          "x18_ten_class_dev_18__t4_context_typo_pos",
+          "x18_ten_class_dev_20__t4_context_typo_pos",
+          "x18_multilingual_01__t4_context_typo_pos"
+        ],
+        "rubric_only_fp_ids": [
+          "x18_ten_class_dev_16__t2_inline_tag_neg"
+        ],
+        "syntax_fail_ids": [],
+        "span_split_ids": [
+          "x18_ten_class_dev_14__t1_trailing_nl_pos",
+          "x18_ten_class_dev_14__t3_inline_comment_pos"
+        ],
+        "pair_fail_ids": [
+          "x18_casual_short_00__t4_context_typo:FN_ONLY",
+          "x18_casual_short_00__t5_chat_wrapper:FN_ONLY",
+          "x18_casual_short_01__t0_clean:FN_ONLY",
+          "x18_casual_short_01__t1_trailing_nl:FN_ONLY",
+          "x18_casual_short_01__t2_inline_tag:FN_ONLY",
+          "x18_casual_short_01__t4_context_typo:FN_ONLY",
+          "x18_casual_short_01__t5_chat_wrapper:FN_ONLY",
+          "x18_casual_short_03__t4_context_typo:FN_ONLY",
+          "x18_casual_short_04__t4_context_typo:BOTH_WRONG",
+          "x18_casual_short_05__t2_inline_tag:FN_ONLY",
+          "x18_casual_short_07__t4_context_typo:BOTH_WRONG",
+          "x18_casual_short_10__t4_context_typo:FP_ONLY",
+          "x18_casual_short_11__t4_context_typo:FP_ONLY",
+          "x18_casual_short_12__t4_context_typo:FP_ONLY",
+          "x18_multilingual_01__t4_context_typo:FN_ONLY",
+          "x18_ten_class_dev_16__t0_clean:FP_ONLY",
+          "x18_ten_class_dev_16__t1_trailing_nl:FP_ONLY",
+          "x18_ten_class_dev_16__t2_inline_tag:FP_ONLY",
+          "x18_ten_class_dev_16__t3_inline_comment:FP_ONLY",
+          "x18_ten_class_dev_16__t4_context_typo:FP_ONLY",
+          "x18_ten_class_dev_18__t4_context_typo:FN_ONLY",
+          "x18_ten_class_dev_20__t4_context_typo:FN_ONLY"
+        ],
+        "category_pair_scores": {
+          "t0_clean": {
+            "recall": 0.9833,
+            "precision": 0.9833,
+            "f1": 0.9833,
+            "fpr": 0.0167,
+            "pair_acc": 0.9667,
+            "exact_span_f1": 0.9667
+          },
+          "t1_trailing_nl": {
+            "recall": 0.9833,
+            "precision": 0.9833,
+            "f1": 0.9833,
+            "fpr": 0.0167,
+            "pair_acc": 0.9667,
+            "exact_span_f1": 0.9587
+          },
+          "t2_inline_tag": {
+            "recall": 0.9667,
+            "precision": 0.9831,
+            "f1": 0.9748,
+            "fpr": 0.0167,
+            "pair_acc": 0.95,
+            "exact_span_f1": 0.8983
+          },
+          "t3_inline_comment": {
+            "recall": 1.0,
+            "precision": 0.9836,
+            "f1": 0.9917,
+            "fpr": 0.0167,
+            "pair_acc": 0.9833,
+            "exact_span_f1": 0.9344
+          },
+          "t4_context_typo": {
+            "recall": 0.8667,
+            "precision": 0.8966,
+            "f1": 0.8814,
+            "fpr": 0.1,
+            "pair_acc": 0.8,
+            "exact_span_f1": 0.8644
+          },
+          "t5_chat_wrapper": {
+            "recall": 0.9667,
+            "precision": 1.0,
+            "f1": 0.9831,
+            "fpr": 0.0,
+            "pair_acc": 0.9667,
+            "exact_span_f1": 0.8305
+          }
+        },
+        "span_label_accuracy": 0.9623,
+        "per_label_accuracy": {
+          "AI_API_KEY": 0.8889,
+          "AUTH_BEARER_JWT": 1.0,
+          "CLOUD_KEY": 0.7917,
+          "DB_CONNECTION_URI": 1.0,
+          "DEV_CICD_TOKEN": 0.9524,
+          "GENERIC_PASSWORD_SECRET": 0.9933,
+          "PAYMENT_SAAS_KEY": 1.0,
+          "PRIVATE_KEY_MATERIAL": 0.9167,
+          "SIGNING_APP_SECRET": 1.0,
+          "WEB_PII_SENSITIVE": 1.0
+        },
+        "metamorphic_invariance": {
+          "pos_clean_detected": 59,
+          "pos_perturbed_total": 295,
+          "pos_flips": 9,
+          "pos_flip_rate": 0.0305,
+          "neg_clean_allowed": 59,
+          "neg_perturbed_total": 295,
+          "neg_fp_flips": 5,
+          "neg_fp_flip_rate": 0.0169,
+          "boundary_clean_exact": 58,
+          "boundary_perturbed_detected": 281,
+          "boundary_drifts": 16,
+          "boundary_drift_rate": 0.0569,
+          "per_transform": {
+            "t1_trailing_nl": {
+              "pos_flips": 0,
+              "pos_total": 59,
+              "pos_flip_rate": 0.0,
+              "neg_fp_flips": 0,
+              "neg_total": 59,
+              "neg_fp_flip_rate": 0.0,
+              "boundary_drifts": 0,
+              "boundary_total": 58,
+              "boundary_drift_rate": 0.0
+            },
+            "t2_inline_tag": {
+              "pos_flips": 1,
+              "pos_total": 59,
+              "pos_flip_rate": 0.0169,
+              "neg_fp_flips": 0,
+              "neg_total": 59,
+              "neg_fp_flip_rate": 0.0,
+              "boundary_drifts": 5,
+              "boundary_total": 57,
+              "boundary_drift_rate": 0.0877
+            },
+            "t3_inline_comment": {
+              "pos_flips": 0,
+              "pos_total": 59,
+              "pos_flip_rate": 0.0,
+              "neg_fp_flips": 0,
+              "neg_total": 59,
+              "neg_fp_flip_rate": 0.0,
+              "boundary_drifts": 2,
+              "boundary_total": 58,
+              "boundary_drift_rate": 0.0345
+            },
+            "t4_context_typo": {
+              "pos_flips": 7,
+              "pos_total": 59,
+              "pos_flip_rate": 0.1186,
+              "neg_fp_flips": 5,
+              "neg_total": 59,
+              "neg_fp_flip_rate": 0.0847,
+              "boundary_drifts": 0,
+              "boundary_total": 51,
+              "boundary_drift_rate": 0.0
+            },
+            "t5_chat_wrapper": {
+              "pos_flips": 1,
+              "pos_total": 59,
+              "pos_flip_rate": 0.0169,
+              "neg_fp_flips": 0,
+              "neg_total": 59,
+              "neg_fp_flip_rate": 0.0,
+              "boundary_drifts": 9,
+              "boundary_total": 57,
+              "boundary_drift_rate": 0.1579
+            }
+          },
+          "pos_flip_ids": [
+            "x18_casual_short_00__t4_context_typo_pos",
+            "x18_casual_short_00__t5_chat_wrapper_pos",
+            "x18_casual_short_03__t4_context_typo_pos",
+            "x18_casual_short_04__t4_context_typo_pos",
+            "x18_casual_short_05__t2_inline_tag_pos",
+            "x18_casual_short_07__t4_context_typo_pos",
+            "x18_multilingual_01__t4_context_typo_pos",
+            "x18_ten_class_dev_18__t4_context_typo_pos",
+            "x18_ten_class_dev_20__t4_context_typo_pos"
+          ],
+          "neg_fp_flip_ids": [
+            "x18_casual_short_04__t4_context_typo_neg",
+            "x18_casual_short_07__t4_context_typo_neg",
+            "x18_casual_short_10__t4_context_typo_neg",
+            "x18_casual_short_11__t4_context_typo_neg",
+            "x18_casual_short_12__t4_context_typo_neg"
+          ],
+          "boundary_drift_ids": [
+            "x18_casual_short_00__t2_inline_tag_pos",
+            "x18_casual_short_12__t2_inline_tag_pos",
+            "x18_casual_short_12__t5_chat_wrapper_pos",
+            "x18_casual_short_14__t2_inline_tag_pos",
+            "x18_casual_short_14__t5_chat_wrapper_pos",
+            "x18_multilingual_02__t3_inline_comment_pos",
+            "x18_multilingual_02__t5_chat_wrapper_pos",
+            "x18_multilingual_07__t5_chat_wrapper_pos",
+            "x18_multilingual_08__t2_inline_tag_pos",
+            "x18_multilingual_10__t3_inline_comment_pos",
+            "x18_multilingual_12__t5_chat_wrapper_pos",
+            "x18_multilingual_15__t2_inline_tag_pos",
+            "x18_multilingual_17__t5_chat_wrapper_pos",
+            "x18_ten_class_dev_02__t5_chat_wrapper_pos",
+            "x18_ten_class_dev_07__t5_chat_wrapper_pos",
+            "x18_ten_class_dev_17__t5_chat_wrapper_pos"
+          ]
+        }
+      }
     }
   }
 }

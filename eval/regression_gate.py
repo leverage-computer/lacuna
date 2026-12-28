@@ -1,9 +1,9 @@
 """Automated Retain/Drop Regression Gate for Lacuna Model Generations.
 
 Compares a candidate model's JSON benchmark audit against the promoted baseline audit
-(`eval/v15_baseline_audit.json` by default), checking:
+(`eval/v16_baseline_audit.json` by default), checking:
   1. Zero-leakage & `eval/suite_manifest.json` integrity (when `--train-file` is passed or locally present)
-  2. Aggregate quality thresholds across Agent-Core, Core-4, Blind-7, All-16, X8 Syntax, X9 Chat/IDs, X10 Contrastive Pairs, X11 Agent Runtime, X12 Agent Sessions, X13 Tamarillo OOD, X14 Wild Clean, X15 Long-Context Haystack, X16 Adversarial Hardening, and Multi-Class Span Label Accuracy
+  2. Aggregate quality thresholds across Agent-Core, Core-4, Blind-7, All-16, X8 Syntax, X9 Chat/IDs, X10 Contrastive Pairs, X11 Agent Runtime, X12 Agent Sessions, X13 Tamarillo OOD, X14 Wild Clean, X15 Long-Context Haystack, X16 Adversarial Hardening, X17 Real-World Clean OSS, X18 Metamorphic Invariance, and Multi-Class Span Label Accuracy
   3. Per-suite emergency circuit breakers (no suite may drop > 1.5% F1 or spike > 2.5% FPR)
   4. Per-row flip audit (exact count & IDs of FIXED vs REGRESSED examples across every suite)
   5. Optional clean-codebase zero-FP sweep on Lacuna's own clean production source files & cross-lingual/non-Latin prose canary
@@ -12,13 +12,13 @@ Compares a candidate model's JSON benchmark audit against the promoted baseline 
 Usage:
   # Compare an existing candidate audit JSON against the promoted baseline:
   PYTHONPATH=src:. .venv/bin/python -m eval.regression_gate \
-    --baseline eval/v15_baseline_audit.json \
+    --baseline eval/v16_baseline_audit.json \
     --candidate eval/latest_benchmark.json
 
-  # Run full 24-suite benchmark on a new checkpoint and gate it in one command:
+  # Run full 26-suite benchmark on a new checkpoint and gate it in one command:
   PYTHONPATH=src:. .venv/bin/python -m eval.regression_gate \
-    --checkpoint checkpoints/v14_onnx \
-    --train-file data/gen22_hardening_train.jsonl
+    --checkpoint checkpoints/v16_onnx \
+    --train-file data/gen24_invariance_train.jsonl
 """
 
 from __future__ import annotations
@@ -88,6 +88,7 @@ MULTICLASS_LABEL_SUITES = (
     "x13-tamarillo-ood",
     "x15-long-haystack",
     "x16-adversarial",
+    "x18-invariance",
 )
 
 # Clean production source files in this repo (contain zero example secrets; must produce 0 FPs!)
@@ -473,6 +474,7 @@ def evaluate_gate(
         ("x13-tamarillo-ood", "X13 Tamarillo Phi-4 OOD"),
         ("x15-long-haystack", "X15 Long-Context Haystack (2.8-8.8 KB)"),
         ("x16-adversarial", "X16 Adversarial Hardening (Multi-Chunk PEM, Web3, Obfusc, PII, 12-24 KB, Non-Latin)"),
+        ("x18-invariance", "X18 Metamorphic Surface-Form & Perturbation Invariance (60 anchors x 6 views)"),
     ):
         if key not in cand_s:
             continue
@@ -509,6 +511,38 @@ def evaluate_gate(
                 f"- **{label} (new):** F1 **{cx['prompt_f1']*100:.2f}%** | "
                 f"Rec **{cx['prompt_recall']*100:.2f}%** | FPR **{cx['benign_fpr']*100:.2f}%**{pair_str} | "
                 f"Exact **{cx['exact_span_f1']*100:.2f}%** | 0-Span FPs: {c_ro}"
+            )
+
+    # X18 Metamorphic Perturbation Invariance Gate (Pos Flip, Neg FP Flip, Boundary Drift)
+    if "x18-invariance" in cand_s and cand_s["x18-invariance"]["lacuna"].get("metamorphic_invariance"):
+        cmi = cand_s["x18-invariance"]["lacuna"]["metamorphic_invariance"]
+        c_pf = cmi["pos_flip_rate"] * 100.0
+        c_nf = cmi["neg_fp_flip_rate"] * 100.0
+        c_bd = cmi["boundary_drift_rate"] * 100.0
+        if "x18-invariance" in base_s and base_s["x18-invariance"]["lacuna"].get("metamorphic_invariance"):
+            bmi = base_s["x18-invariance"]["lacuna"]["metamorphic_invariance"]
+            b_pf = bmi["pos_flip_rate"] * 100.0
+            b_nf = bmi["neg_fp_flip_rate"] * 100.0
+            b_bd = bmi["boundary_drift_rate"] * 100.0
+            d_pf, d_nf, d_bd = c_pf - b_pf, c_nf - b_nf, c_bd - b_bd
+            print(
+                f"- **X18 Metamorphic Invariance:** "
+                f"Pos Flip {b_pf:.2f}% -> **{c_pf:.2f}%** ({d_pf:+.2f}%) | "
+                f"Neg FP Flip {b_nf:.2f}% -> **{c_nf:.2f}%** ({d_nf:+.2f}%) | "
+                f"Boundary Drift {b_bd:.2f}% -> **{c_bd:.2f}%** ({d_bd:+.2f}%)"
+            )
+            if d_pf > 0.75:
+                failures.append(f"X18 Pos Flip Rate regressed {d_pf:+.2f}% (limit: +0.75%)")
+            if d_nf > 0.50:
+                failures.append(f"X18 Neg FP Flip Rate regressed {d_nf:+.2f}% (limit: +0.50%)")
+            if d_bd > 1.00:
+                failures.append(f"X18 Boundary Drift Rate regressed {d_bd:+.2f}% (limit: +1.00%)")
+        else:
+            print(
+                f"- **X18 Metamorphic Invariance (new):** "
+                f"Pos Flip **{c_pf:.2f}%** ({cmi['pos_flips']}/{cmi['pos_perturbed_total']}) | "
+                f"Neg FP Flip **{c_nf:.2f}%** ({cmi['neg_fp_flips']}/{cmi['neg_perturbed_total']}) | "
+                f"Boundary Drift **{c_bd:.2f}%** ({cmi['boundary_drifts']}/{cmi['boundary_perturbed_detected']})"
             )
 
     # Multi-class span label accuracy tracking & gate (prevents silent CLOUD_KEY / JWT / AI_API_KEY drift)
@@ -600,8 +634,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--baseline",
         type=Path,
-        default=root / "eval" / "v15_baseline_audit.json",
-        help="Promoted baseline benchmark JSON (default: eval/v15_baseline_audit.json).",
+        default=root / "eval" / "v16_baseline_audit.json",
+        help="Promoted baseline benchmark JSON (default: eval/v16_baseline_audit.json).",
     )
     parser.add_argument(
         "--candidate",

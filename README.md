@@ -87,20 +87,21 @@ Evaluated head-to-head against `gitleaks 8.30` and `betterleaks v2` on locked su
 
 | Benchmark | Gitleaks (`F1`) | Betterleaks (`F1`) | **Lacuna (`F1`)** | **Lacuna False Alarms** |
 | :--- | :---: | :---: | :---: | :---: |
-| **Real GitHub Code** (`CredData`, `n=500`) | 57.9% | 67.9% | **98.8%** | **0.0%** *(vs 3.6%)* |
+| **Real GitHub Code** (`CredData`, `n=500`) | 57.9% | 67.9% | **98.6%** | **0.0%** *(vs 3.6%)* |
 | **Betterleaks' Edge Cases** (`n=76`) | 23.8% | 88.0% | **97.1%** | **0.0%** *(vs 17.1%)* |
 | **8-Language AI Prompts** (`n=516`) | 50.0% | 58.3% | **100.0%** | **0.0%** *(vs 22.8%)* |
-| **10-Class Contrastive Pairs** (`X10`, `n=400`) | 77.4% | 87.9% | **99.8%** *(99.5% Pair)* | **0.0%** *(vs 19.5%)* |
+| **10-Class Contrastive Pairs** (`X10`, `n=400`) | 77.4% | 87.9% | **100.0%** *(100.0% Pair)* | **0.0%** *(vs 19.5%)* |
 | **AI Agent Prompts & Tool Outputs** (`X11`, `n=440`) | 44.6% | 61.3% | **100.0%** *(100.0% Pair)* | **0.0%** *(vs 9.1%)* |
 | **Agent-Session Breadth** (`X12`, `n=520`) | 59.0% | 80.8% | **100.0%** *(100.0% Pair)* | **0.0%** *(vs 10.0%)* |
 | **Wild Clean Negative Stress** (`X14`, `11 langs`, `n=1000`) | n/a | n/a | **100.0% Clean** | **0.0%** *(vs 15.8%)* |
 | **Real-World Clean OSS & Git Diffs** (`X17`, `16 repos`, `3.2 MB`, `n=1000`) | n/a | n/a | **99.5% Clean** *(0.16/100KB)* | **0.5%** *(0.0% on git diffs)* |
 | **Long-Context Haystack** (`X15`, `2.8-8.8 KB`, `n=200`) | 71.8% | 79.1% | **100.0%** *(100.0% Pair)* | **0.0%** *(vs 10.0%)* |
-| **Adversarial Hardening** (`X16`, `PEM/Web3/Obfusc/Non-Latin`, `n=300`) | 68.4% | 72.8% | **98.7%** *(97.3% Pair)* | **0.7%** *(vs 1.3%)* |
+| **Adversarial Hardening** (`X16`, `PEM/Web3/Obfusc/Non-Latin`, `n=300`) | 68.4% | 72.8% | **99.3%** *(98.7% Pair)* | **0.7%** *(vs 1.3%)* |
+| **Surface-Form & Perturbation Invariance** (`X18`, `60 anchors × 6 views`, `n=720`) | 39.7% | 49.4% | **99.5%** *(98.9% Pair, 99.0% Exact)* | **0.8%** *(0.33% flip)* |
 | **Blind Tamarillo OOD Prompts** (`X13`, `n=312`) | 79.7% | 72.0% | **100.0%** | **0.0%** *(vs 30.1%)* |
-| **Blind Context Secrets & Lookalikes** (`X6`/`X7`) | n/a | 39.6% / 85.7% | **98.6% / 100.0%** | **0.0% / 0.0%** *(vs 4.0% / 5.2%)* |
+| **Blind Context Secrets & Lookalikes** (`X6`/`X7`) | n/a | 39.6% / 85.7% | **98.9% / 100.0%** | **0.0% / 0.0%** *(vs 4.0% / 5.2%)* |
 
-Across all **25 locked suites** (including the 1,000-turn `X14` zero-secret negative stress suite with **0.00% FPR / 100.0% Clean**, the new 1,000-file `X17` Real-World Clean OSS & Git-Diff Stress suite across 16 real GitHub repos / 3.2 MB with **0.50% FPR / 0.16 FPs per 100 KB / 0.0% FPR on real git diffs**, and the `X16` adversarial hardening suite covering multi-chunk 2048/4096-bit PEMs, Web3 seeds, encoded pipes, modern infra tokens, financial PII, 12-24 KB logs, and non-Latin scripts), Lacuna `v1.9.0` (`Model v15`) reaches **98.91% Agent-Core Macro F1** (`0.73%` Avg FPR), **100.0% F1 / 0.0% FPR** on 2.8-8.8 KB `X15` haystacks, **82.37% Blind-7 Macro F1** (`94.7%` F1 / `5.4%` FPR on Arthur-AI prompts; `96.9%` F1 / `82.5%` Exact on multi-KB CredDetX docs), **89.66% All-16 Macro F1**, **74.68% All-16 Exact Span F1**, **91.76% Multi-Class Span Label Accuracy**, and **100.0% valid syntax** (`140/140`) after redaction. See every suite, TruffleHog comparisons, version ablations, and reproduction commands in **[BENCHMARKS.md](BENCHMARKS.md)**.
+Across all **26 locked suites** (including the 1,000-turn `X14` zero-secret negative stress suite with **0.00% FPR / 100.0% Clean**, the 1,000-file `X17` Real-World Clean OSS & Git-Diff Stress suite across 16 real GitHub repos / 3.2 MB with **0.50% FPR / 0.16 FPs per 100 KB / 0.0% FPR on real git diffs**, the 720-row `X18` metamorphic surface-form & perturbation invariance suite across trailing newlines, `#prod`/`[prod]` tags, inline comments, 1-edit context typos, and chat/Markdown wrappers with **99.5% F1 / 98.9% Pair Acc / 99.0% Exact / 0.33% Pos Flip / 0.33% Boundary Drift**, and the `X16` adversarial hardening suite at **99.3% F1 / 98.7% Pair Acc**), Lacuna `v1.10.0` (`Model v16`) reaches **98.92% Agent-Core Macro F1** (`0.70%` Avg FPR), **100.0% F1 / 0.0% FPR** across `X9`, `X10`, `X11`, `X12`, `X13`, and 2.8-8.8 KB `X15` haystacks, **82.33% Blind-7 Macro F1** (`94.7%` F1 / `5.1%` FPR on Arthur-AI prompts; `96.7%` F1 / `83.8%` Exact on multi-KB CredDetX docs), **89.58% All-16 Macro F1**, **74.50% All-16 Exact Span F1**, **92.89% Multi-Class Span Label Accuracy**, and **100.0% valid syntax** (`140/140`) after redaction. See every suite, TruffleHog comparisons, version ablations, and reproduction commands in **[BENCHMARKS.md](BENCHMARKS.md)**.
 
 ---
 
@@ -118,7 +119,7 @@ Lacuna runs a single **308 MB quantized ONNX model** (`mmBERT-base` + UTF-8 byte
 | **[Claude Code Plugin](plugins/claude-code/README.md)** | Interactive prompt & tool-output guard, warm worker, `/lacuna` controls, headless fallback |
 | **[OpenAI Codex Plugin](plugins/codex/README.md)** | Warm stdio MCP server, `UserPromptSubmit`/`PostToolUse` hooks, interactive elicitation, `$lacuna` skill |
 | **[OpenCode Plugin](plugins/opencode/README.md)** | Unified OpenCode v2 Server + CLI TUI + Desktop GUI plugin with warm worker and interactive dialogs |
-| **[Benchmarks](BENCHMARKS.md)** | All 25 locked suites (incl. real OSS & git diffs), TruffleHog comparisons, retain/drop ablations, and `make gate` |
+| **[Benchmarks](BENCHMARKS.md)** | All 26 locked suites (incl. real OSS/diffs & X18 invariance), TruffleHog comparisons, retain/drop ablations, and `make gate` |
 | **[Architecture & Training](docs/ARCHITECTURE.md)** | Model design, UTF-8 byte-boundary head, cross-CPU INT8 export, training rounds, repo layout |
 | **[Security](SECURITY.md)** | Zero-egress guarantees, fail-fast defaults, and vulnerability reporting |
 | **[Contributing](CONTRIBUTING.md)** | Local setup, test suite, pure-neural rules, and running training rounds |

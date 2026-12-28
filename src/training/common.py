@@ -531,7 +531,7 @@ def compute_char_boundary_loss(
     char_masks: Any,
     bio_targets: Any,
 ) -> Any:
-    """Boundary-focused per-byte BCE loss weighting fused BPE edge tokens (`8x`) and adjacent delimiters (`4x`)."""
+    """Boundary-focused per-byte BCE loss weighting fused BPE edge tokens (`8x`) and inner/outer span edges (`4x`)."""
     import torch
     import torch.nn.functional as F
 
@@ -544,9 +544,11 @@ def compute_char_boundary_loss(
     left_sec = F.pad(is_sec[:, :-1], (1, 0), value=False)
     right_sec = F.pad(is_sec[:, 1:], (0, 1), value=False)
     is_adj_delim = (bio_targets == 0) & (left_sec | right_sec)
+    is_inner_edge = is_sec & ((~left_sec) | (~right_sec))
 
     tok_w = torch.full_like(valid_cnt, 0.5)
     tok_w = torch.where(is_sec, torch.full_like(tok_w, 2.0), tok_w)
+    tok_w = torch.where(is_inner_edge, torch.full_like(tok_w, 4.0), tok_w)
     tok_w = torch.where(is_adj_delim, torch.full_like(tok_w, 4.0), tok_w)
     tok_w = torch.where(is_mixed, torch.full_like(tok_w, 8.0), tok_w)
 

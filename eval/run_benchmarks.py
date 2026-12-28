@@ -1,4 +1,4 @@
-"""Maintainable, Reproducible Benchmark Runner for Lacuna (23 Locked Suites + Zero-Leakage & Syntax Audit).
+"""Maintainable, Reproducible Benchmark Runner for Lacuna (26 Locked Suites + Zero-Leakage & Syntax Audit).
 
 Usage:
   # Fast core real-world + edge + syntax + X9/X10/X11/X12 shootout (~25s on CPU)
@@ -123,6 +123,15 @@ def _load_x16_adversarial(root: Path) -> list[GoldExample]:
         from eval.build_x16_adversarial_hardening import build_and_save_x16
 
         build_and_save_x16(root=root, update_manifest=False)
+    return load_gold_benchmark(path)
+
+
+def _load_x18_invariance(root: Path) -> list[GoldExample]:
+    path = root / "eval" / "x18_metamorphic_invariance.jsonl"
+    if not path.exists():
+        from eval.build_x18_invariance import build_and_save_x18
+
+        build_and_save_x18(root=root, update_manifest=False)
     return load_gold_benchmark(path)
 
 
@@ -254,14 +263,19 @@ SUITE_REGISTRY: dict[str, tuple[str, Callable[[Path], list[GoldExample]], bool]]
         lambda r: load_gold_benchmark(r / "eval" / "x17_real_oss_clean.jsonl"),
         False,
     ),
+    "x18-invariance": (
+        "Locked X18: Metamorphic Surface-Form & Perturbation Invariance (720 rows / 360 pairs: 60 clean anchors x 6 views)",
+        _load_x18_invariance,
+        False,
+    ),
 }
 
 PRESETS: dict[str, list[str]] = {
-    "fast": ["creddata", "edges", "agentic", "syntax", "x9-chat-ids", "x10-pairs", "x11-agent-runtime", "x12-agent-sessions", "x16-adversarial"],
-    "agent": ["agentic", "syntax", "x9-chat-ids", "x10-pairs", "x11-agent-runtime", "x12-agent-sessions", "x13-tamarillo-ood", "x14-wild-clean", "x15-long-haystack", "x16-adversarial", "x17-real-oss-clean", "x5-creddetx", "x2-arthur", "creddata", "x6-egemma-sec", "x7-lookalikes"],
-    "core": ["creddata", "edges", "agentic", "public", "gold", "stress", "syntax", "x9-chat-ids", "x10-pairs", "x11-agent-runtime", "x12-agent-sessions", "x16-adversarial"],
+    "fast": ["creddata", "edges", "agentic", "syntax", "x9-chat-ids", "x10-pairs", "x11-agent-runtime", "x12-agent-sessions", "x16-adversarial", "x18-invariance"],
+    "agent": ["agentic", "syntax", "x9-chat-ids", "x10-pairs", "x11-agent-runtime", "x12-agent-sessions", "x13-tamarillo-ood", "x14-wild-clean", "x15-long-haystack", "x16-adversarial", "x17-real-oss-clean", "x18-invariance", "x5-creddetx", "x2-arthur", "creddata", "x6-egemma-sec", "x7-lookalikes"],
+    "core": ["creddata", "edges", "agentic", "public", "gold", "stress", "syntax", "x9-chat-ids", "x10-pairs", "x11-agent-runtime", "x12-agent-sessions", "x16-adversarial", "x18-invariance"],
     "blind": ["x1-kingfisher", "x2-arthur", "x3-yelp", "x4-umd-pci", "x5-creddetx", "x6-egemma-sec", "x7-lookalikes", "x13-tamarillo-ood"],
-    "real": ["creddata", "edges", "agentic", "syntax", "x9-chat-ids", "x10-pairs", "x11-agent-runtime", "x12-agent-sessions", "x13-tamarillo-ood", "x14-wild-clean", "x15-long-haystack", "x16-adversarial", "x17-real-oss-clean", "public", "gold", "stress", "x5-creddetx", "x6-egemma-sec", "x7-lookalikes"],
+    "real": ["creddata", "edges", "agentic", "syntax", "x9-chat-ids", "x10-pairs", "x11-agent-runtime", "x12-agent-sessions", "x13-tamarillo-ood", "x14-wild-clean", "x15-long-haystack", "x16-adversarial", "x17-real-oss-clean", "x18-invariance", "public", "gold", "stress", "x5-creddetx", "x6-egemma-sec", "x7-lookalikes"],
     "x9": ["x9-chat-ids"],
     "x10": ["x10-pairs"],
     "x11": ["x11-agent-runtime"],
@@ -271,6 +285,7 @@ PRESETS: dict[str, list[str]] = {
     "x15": ["x15-long-haystack"],
     "x16": ["x16-adversarial"],
     "x17": ["x17-real-oss-clean"],
+    "x18": ["x18-invariance"],
     "all": list(SUITE_REGISTRY.keys()),
 }
 
@@ -299,6 +314,7 @@ LOCKED_EVAL_FILES: tuple[str, ...] = (
     "x15_long_haystack.jsonl",
     "x16_adversarial_hardening.jsonl",
     "x17_real_oss_clean.jsonl",
+    "x18_metamorphic_invariance.jsonl",
 )
 
 
@@ -335,6 +351,7 @@ def check_zero_leakage(root: Path, train_file: Path | None = None) -> int:
             print(f"[Manifest Audit] Verified SHA-256 integrity of local suites against {manifest_path.name}.")
 
     default_candidates = [
+        root / "data" / "gen24_invariance_train.jsonl",
         root / "data" / "gen23_real_oss_train.jsonl",
         root / "data" / "gen22_hardening_train.jsonl",
         root / "data" / "gen21_wild_clean_train.jsonl",
@@ -600,6 +617,24 @@ def run_cli(argv: list[str] | None = None) -> dict[str, Any]:
                     f"| `{cat}` | {cs['recall']*100:.1f}% | {cs['precision']*100:.1f}% | "
                     f"**{cs['f1']*100:.1f}%** | {cs['fpr']*100:.1f}% | "
                     f"**{cs['pair_acc']*100:.1f}%** | {cs['exact_span_f1']*100:.1f}% |"
+                )
+            print()
+
+        if r_ours.metamorphic_invariance:
+            mi = r_ours.metamorphic_invariance
+            print(
+                f"#### `{sname}` Metamorphic Perturbation Invariance "
+                f"(Pos Flip **{mi['pos_flip_rate']*100:.2f}%** [{mi['pos_flips']}/{mi['pos_perturbed_total']}], "
+                f"Neg FP Flip **{mi['neg_fp_flip_rate']*100:.2f}%** [{mi['neg_fp_flips']}/{mi['neg_perturbed_total']}], "
+                f"Boundary Drift **{mi['boundary_drift_rate']*100:.2f}%** [{mi['boundary_drifts']}/{mi['boundary_perturbed_detected']}])\n"
+            )
+            print("| Perturbation | Pos Flip Rate | Neg FP Flip Rate | Boundary Drift Rate |")
+            print("| :--- | :---: | :---: | :---: |")
+            for t_name, ts in mi.get("per_transform", {}).items():
+                print(
+                    f"| `{t_name}` | {ts['pos_flip_rate']*100:.2f}% ({ts['pos_flips']}/{ts['pos_total']}) | "
+                    f"{ts['neg_fp_flip_rate']*100:.2f}% ({ts['neg_fp_flips']}/{ts['neg_total']}) | "
+                    f"{ts['boundary_drift_rate']*100:.2f}% ({ts['boundary_drifts']}/{ts['boundary_total']}) |"
                 )
             print()
 

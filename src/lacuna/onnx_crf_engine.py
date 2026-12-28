@@ -82,19 +82,19 @@ def _default_intra_threads() -> int:
             pass
     return min(6, os.cpu_count() or 4)
 
-# Default Hugging Face Hub repository & pinned v15 revision for zero-config auto-download.
+# Default Hugging Face Hub repository & pinned v16 revision for zero-config auto-download.
 # Overridable via LACUNA_HF_REPO / LACUNA_HF_REVISION env vars.
 DEFAULT_HF_REPO = os.environ.get("LACUNA_HF_REPO", "leverage-computer/lacuna")
-DEFAULT_HF_REVISION = os.environ.get("LACUNA_HF_REVISION", "402228a606a39aeab5598610a8deabccfee9e5e4")
+DEFAULT_HF_REVISION = os.environ.get("LACUNA_HF_REVISION", "ce4c6368ea0dbb15aa507e2b684e578fc991e207")
 
 
 def default_cache_dir() -> Path:
     base = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
-    return base / "lacuna" / "v15_onnx"
+    return base / "lacuna" / "v16_onnx"
 
 
 def default_onnx_bundle_dir() -> Path:
-    return Path(__file__).resolve().parents[2] / "checkpoints" / "v15_onnx"
+    return Path(__file__).resolve().parents[2] / "checkpoints" / "v16_onnx"
 
 
 def _sha256_path(path: Path) -> str:

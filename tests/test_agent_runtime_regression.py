@@ -930,3 +930,48 @@ def test_gen23_real_oss_git_diffs_gha_shas_certs_and_pii_guarantees(shield: Lacu
     d_pii = shield.redact(pii_rec)
     assert d_pii.action == "redact" and "elena.novak@virtualedulab.es" not in d_pii.sanitized_text
     assert d_pii.vault.restore(d_pii.sanitized_text) == pii_rec
+
+
+def test_gen24_surface_form_typo_inline_tag_and_wrapper_invariance(shield: Lacuna):
+    """Gen 24 / Model v16: exact span boundaries and polarity invariance across inline tags
+    (`#prod`, `[prod]`, `# prod`), 1-edit context typos, chat/Markdown wrappers, and trailing `\\n`."""
+    pos_cases = [
+        ("here is the key 5754385 #prod\n", "5754385", " #prod\n"),
+        ("here is the key 5754385 #prod", "5754385", " #prod"),
+        ("here is the password 5754385 #prod\n", "5754385", " #prod\n"),
+        ("PASSWORD=5754385 #prod\n", "5754385", " #prod\n"),
+        ("here is the scret 5754385\n", "5754385", "\n"),
+        ("here is the kye 5754385 #prod\n", "5754385", " #prod\n"),
+        ("> here is the key **5754385** #prod\n", "5754385", "** #prod\n"),
+        ("- here is the key `5754385` [prod]\n", "5754385", "` [prod]\n"),
+        ("wireguard private key: m9K2xQ7pL4vR8tW1yN6cB3fH5jD0zA9eU2iO4sG7kM0= #prod\n",
+         "m9K2xQ7pL4vR8tW1yN6cB3fH5jD0zA9eU2iO4sG7kM0=", " #prod\n"),
+    ]
+    for text, secret, expected_suffix in pos_cases:
+        dec = shield.redact(text)
+        assert dec.action == "redact", f"Missed secret in {text!r}: {dec.rubric_probs}"
+        assert secret not in dec.sanitized_text, f"Secret leaked in {dec.sanitized_text!r}"
+        assert dec.sanitized_text.endswith(expected_suffix), (
+            f"Boundary drift on {text!r}: sanitized={dec.sanitized_text!r} (expected suffix {expected_suffix!r})"
+        )
+        assert len(dec.spans) == 1 and dec.spans[0].text == secret, (
+            f"Exact span mismatch on {text!r}: spans={[s.text for s in dec.spans]}"
+        )
+        assert dec.vault.restore(dec.sanitized_text) == text
+
+    neg_cases = [
+        "here is the build 5754385 #prod\n",
+        "here is the ticket 5754385 #prod\n",
+        "here is the tikcet 5754385\n",
+        "here is the biuld 5754385 #prod\n",
+        "> here is the build **5754385** #prod\n",
+        "- here is the ticket `5754385` [prod]\n",
+        "BUILD_NUM=5754385 #prod\n",
+        "wireguard public key: m9K2xQ7pL4vR8tW1yN6cB3fH5jD0zA9eU2iO4sG7kM0= #prod\n",
+    ]
+    for text in neg_cases:
+        dec = shield.redact(text)
+        assert dec.action == "allow", (
+            f"False positive on symmetric benign twin {text!r}: "
+            f"p_real={dec.rubric_probs['HAS_REAL_SECRET']:.2f} spans={dec.spans}"
+        )

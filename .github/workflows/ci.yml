@@ -30,28 +30,28 @@ jobs:
       - name: Log runner CPU model and AVX/VNNI capabilities
         run: lscpu | grep -iE "(Model name|Architecture|Flags)" | head -n 5 || true
 
-      - name: Cache v15 ONNX model weights
+      - name: Cache v16 ONNX model weights
         uses: actions/cache@v6
         with:
-          path: ~/.cache/lacuna/v15_onnx
-          key: lacuna-model-v15
+          path: ~/.cache/lacuna/v16_onnx
+          key: lacuna-model-v16
 
-      - name: Download v15 ONNX model bundle (if not cached)
+      - name: Download v16 ONNX model bundle (if not cached)
         run: |
-          if [ ! -f ~/.cache/lacuna/v15_onnx/model_int8.onnx ]; then
+          if [ ! -f ~/.cache/lacuna/v16_onnx/model_int8.onnx ]; then
             .venv/bin/lacuna download
           fi
 
       - name: Run full test suite (unit, syntax-preservation, hard-negatives, invariance, contrastive pairs, agent-runtime, adversarial, e2e)
         run: PYTHONPATH=src:. .venv/bin/pytest -v tests/
 
-      - name: Run locked X9, X10, X11 & X12 agent-session suites (x86_64 INT8 parity)
+      - name: Run locked X9, X10, X11, X12 & X18 suites (x86_64 INT8 parity)
         run: |
-          .venv/bin/lacuna benchmark --suites x9-chat-ids,x10-pairs,x11-agent-runtime,x12-agent-sessions --json-out /tmp/ci_x9_x12.json
+          .venv/bin/lacuna benchmark --suites x9-chat-ids,x10-pairs,x11-agent-runtime,x12-agent-sessions,x18-invariance --json-out /tmp/ci_x9_x18.json
           .venv/bin/lacuna benchmark --check-leakage
           PYTHONPATH=src:. .venv/bin/python - <<'PY'
           import json
-          suites = json.loads(open("/tmp/ci_x9_x12.json", encoding="utf-8").read())["suites"]
+          suites = json.loads(open("/tmp/ci_x9_x18.json", encoding="utf-8").read())["suites"]
           x9 = suites["x9-chat-ids"]["lacuna"]
           splits = len(x9.get("span_split_ids", []))
           print(
@@ -106,6 +106,23 @@ jobs:
           assert x12["prompt_f1"] >= 0.98, f"x86_64 X12 F1 regressed: {x12['prompt_f1']}"
           assert x12["benign_fpr"] <= 0.03, f"x86_64 X12 FPR regressed: {x12['benign_fpr']}"
           assert x12["pair_accuracy"] >= 0.96, f"x86_64 X12 Pair Acc regressed: {x12['pair_accuracy']}"
+
+          x18 = suites["x18-invariance"]["lacuna"]
+          meta18 = x18.get("metamorphic_invariance", {})
+          print(
+              f"x86_64 X18: F1={x18['prompt_f1']*100:.2f}% "
+              f"Rec={x18['prompt_recall']*100:.2f}% "
+              f"FPR={x18['benign_fpr']*100:.2f}% "
+              f"PairAcc={x18['pair_accuracy']*100:.2f}% "
+              f"Exact={x18['exact_span_f1']*100:.2f}% "
+              f"PosFlip={meta18.get('pos_flip_rate', 0)*100:.2f}% "
+              f"BndDrift={meta18.get('boundary_drift_rate', 0)*100:.2f}%"
+          )
+          assert x18["prompt_f1"] >= 0.97, f"x86_64 X18 F1 regressed: {x18['prompt_f1']}"
+          assert x18["pair_accuracy"] >= 0.96, f"x86_64 X18 Pair Acc regressed: {x18['pair_accuracy']}"
+          assert x18["exact_span_f1"] >= 0.96, f"x86_64 X18 Exact Span F1 regressed: {x18['exact_span_f1']}"
+          assert meta18.get("pos_flip_rate", 1.0) <= 0.03, f"x86_64 X18 PosFlip regressed: {meta18}"
+          assert meta18.get("boundary_drift_rate", 1.0) <= 0.03, f"x86_64 X18 BndDrift regressed: {meta18}"
           PY
 
       - name: Build wheel and sdist cleanly
@@ -181,15 +198,15 @@ jobs:
           uv venv --clear --python 3.12
           uv pip install --python .venv/bin/python -e ".[dev]"
 
-      - name: Cache v15 ONNX model weights
+      - name: Cache v16 ONNX model weights
         uses: actions/cache@v6
         with:
-          path: ~/.cache/lacuna/v15_onnx
-          key: lacuna-model-v15
+          path: ~/.cache/lacuna/v16_onnx
+          key: lacuna-model-v16
 
-      - name: Download v15 ONNX model bundle (if not cached)
+      - name: Download v16 ONNX model bundle (if not cached)
         run: |
-          if [ ! -f ~/.cache/lacuna/v15_onnx/model_int8.onnx ]; then
+          if [ ! -f ~/.cache/lacuna/v16_onnx/model_int8.onnx ]; then
             .venv/bin/lacuna download
           fi
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import Sequence
+from typing import Any, Sequence
 
 from eval.gold_benchmark import GoldExample
 from lacuna.taxonomy import DetectedSpan, SPAN_LABELS
@@ -40,6 +40,7 @@ class EvalReport:
     category_pair_scores: dict[str, dict[str, float]] = field(default_factory=dict)
     span_label_accuracy: float | None = None
     per_label_accuracy: dict[str, float] = field(default_factory=dict)
+    metamorphic_invariance: dict[str, Any] = field(default_factory=dict)
 
 
 def _spans_overlap(a_start: int, a_end: int, b_start: int, b_end: int, min_iou: float = 0.5) -> bool:
@@ -85,6 +86,8 @@ def evaluate_predictions(
     cat_stats: dict[str, dict[str, int]] = defaultdict(
         lambda: {"tp": 0, "fp": 0, "fn": 0, "tn": 0, "ex_tp": 0, "ex_fp": 0, "ex_fn": 0}
     )
+    # Track metamorphic invariance groups (IDs of form `<anchor>__<transform>_(pos|neg)` with `t0_clean`)
+    meta_views: dict[tuple[str, str], dict[str, dict[str, Any]]] = defaultdict(dict)
 
     verify_syntax_fn = None
     if redacted_texts is not None:
@@ -193,6 +196,17 @@ def evaluate_predictions(
             cat_stats[pair_cat]["ex_fp"] += ex_row_fp
             cat_stats[pair_cat]["ex_fn"] += ex_row_fn
 
+        if "__" in ex.id and (ex.id.endswith("_pos") or ex.id.endswith("_neg")):
+            pol = "pos" if ex.id.endswith("_pos") else "neg"
+            stem = ex.id[:-4]
+            anchor_key, transform_name = stem.rsplit("__", 1)
+            row_exact_ok = bool(gold_flag and len(ex.spans) > 0 and ex_row_fn == 0 and ex_row_fp == 0)
+            meta_views[(anchor_key, pol)][transform_name] = {
+                "id": ex.id,
+                "pred_flag": bool(pred_flag),
+                "exact_ok": row_exact_ok,
+            }
+
         # 3. Zero-leak & real-parser syntax preservation verification
         if redacted_texts is not None and gold_flag and ex.spans:
             red = redacted_texts[idx_ex]
@@ -292,6 +306,102 @@ def evaluate_predictions(
             for lbl in sorted(label_matched.keys())
         }
 
+    metamorphic_invariance: dict[str, Any] = {}
+    if any("t0_clean" in views and len(views) > 1 for views in meta_views.values()):
+        pos_clean_det = 0
+        pos_pert_tot = 0
+        pos_flips = 0
+        pos_flip_ids: list[str] = []
+
+        neg_clean_ok = 0
+        neg_pert_tot = 0
+        neg_fp_flips = 0
+        neg_fp_flip_ids: list[str] = []
+
+        bnd_clean_ex = 0
+        bnd_pert_det = 0
+        bnd_drifts = 0
+        bnd_drift_ids: list[str] = []
+
+        per_t: dict[str, dict[str, int]] = defaultdict(
+            lambda: {
+                "pos_tot": 0,
+                "pos_flips": 0,
+                "neg_tot": 0,
+                "neg_fp_flips": 0,
+                "bnd_tot": 0,
+                "bnd_drifts": 0,
+            }
+        )
+
+        for (_anchor_key, pol), views in sorted(meta_views.items()):
+            clean = views.get("t0_clean")
+            if clean is None:
+                continue
+            perturbed = [(t_name, rec) for t_name, rec in sorted(views.items()) if t_name != "t0_clean"]
+            if pol == "pos":
+                if clean["pred_flag"]:
+                    pos_clean_det += 1
+                    for t_name, rec in perturbed:
+                        pos_pert_tot += 1
+                        per_t[t_name]["pos_tot"] += 1
+                        if not rec["pred_flag"]:
+                            pos_flips += 1
+                            per_t[t_name]["pos_flips"] += 1
+                            pos_flip_ids.append(rec["id"])
+                if clean["exact_ok"]:
+                    bnd_clean_ex += 1
+                    for t_name, rec in perturbed:
+                        if rec["pred_flag"]:
+                            bnd_pert_det += 1
+                            per_t[t_name]["bnd_tot"] += 1
+                            if not rec["exact_ok"]:
+                                bnd_drifts += 1
+                                per_t[t_name]["bnd_drifts"] += 1
+                                bnd_drift_ids.append(rec["id"])
+            else:
+                if not clean["pred_flag"]:
+                    neg_clean_ok += 1
+                    for t_name, rec in perturbed:
+                        neg_pert_tot += 1
+                        per_t[t_name]["neg_tot"] += 1
+                        if rec["pred_flag"]:
+                            neg_fp_flips += 1
+                            per_t[t_name]["neg_fp_flips"] += 1
+                            neg_fp_flip_ids.append(rec["id"])
+
+        metamorphic_invariance = {
+            "pos_clean_detected": pos_clean_det,
+            "pos_perturbed_total": pos_pert_tot,
+            "pos_flips": pos_flips,
+            "pos_flip_rate": round(pos_flips / max(1, pos_pert_tot), 4),
+            "neg_clean_allowed": neg_clean_ok,
+            "neg_perturbed_total": neg_pert_tot,
+            "neg_fp_flips": neg_fp_flips,
+            "neg_fp_flip_rate": round(neg_fp_flips / max(1, neg_pert_tot), 4),
+            "boundary_clean_exact": bnd_clean_ex,
+            "boundary_perturbed_detected": bnd_pert_det,
+            "boundary_drifts": bnd_drifts,
+            "boundary_drift_rate": round(bnd_drifts / max(1, bnd_pert_det), 4),
+            "per_transform": {
+                t_name: {
+                    "pos_flips": st["pos_flips"],
+                    "pos_total": st["pos_tot"],
+                    "pos_flip_rate": round(st["pos_flips"] / max(1, st["pos_tot"]), 4),
+                    "neg_fp_flips": st["neg_fp_flips"],
+                    "neg_total": st["neg_tot"],
+                    "neg_fp_flip_rate": round(st["neg_fp_flips"] / max(1, st["neg_tot"]), 4),
+                    "boundary_drifts": st["bnd_drifts"],
+                    "boundary_total": st["bnd_tot"],
+                    "boundary_drift_rate": round(st["bnd_drifts"] / max(1, st["bnd_tot"]), 4),
+                }
+                for t_name, st in sorted(per_t.items())
+            },
+            "pos_flip_ids": pos_flip_ids,
+            "neg_fp_flip_ids": neg_fp_flip_ids,
+            "boundary_drift_ids": bnd_drift_ids,
+        }
+
     return EvalReport(
         name=name,
         total=len(examples),
@@ -321,6 +431,7 @@ def evaluate_predictions(
         category_pair_scores=category_pair_scores,
         span_label_accuracy=span_label_accuracy,
         per_label_accuracy=per_label_accuracy,
+        metamorphic_invariance=metamorphic_invariance,
     )
 
 
